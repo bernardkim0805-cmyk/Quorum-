@@ -6,10 +6,11 @@ const $ = id => document.getElementById(id)
 const asset = path => new URL(path, document.baseURI).href
 const config = await fetch(asset('config')).then(r=>r.json())
 const camera = createBrowserCamera($('preview')), gate = createOutputGate()
+const hostEvents=new Set(['quorum:camera-state','quorum:status','quorum:ended','quorum:mic-request','quorum:compose','quorum:caption','quorum:user-question','quorum:artifact-request','quorum:gesture','quorum:control'])
 let session=null, enabled=false, busy=false, starting=false, ending=false, generation=0, history='', recognizer=null, lastVideoTime=-1, totalUsd=config.usage?.totalUsd||0, sessionUsd=0, calls=0, started=0, lastState=''
 function emit(name,detail){
   window.dispatchEvent(new CustomEvent(name,{detail}))
-  if(window.parent && window.parent!==window)window.parent.postMessage({type:'quorum-camera',name,detail},window.location.origin)
+  if(window.parent && window.parent!==window && hostEvents.has(name))window.parent.postMessage({type:'quorum-camera',name,detail},window.location.origin)
 }
 async function post(path,data){const response=await fetch(asset(path),{method:'POST',headers:{'Content-Type':'application/json','X-Quorum-Token':config.csrf},body:JSON.stringify(data)});const body=await response.json();if(!response.ok)throw Error(body.error||'request_failed');return body}
 function activity(text){$('activity').textContent=text;emit('quorum:status',{text})}
