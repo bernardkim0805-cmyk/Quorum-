@@ -6,6 +6,8 @@ import type { NextConfig } from "next";
 const repoRoot = path.resolve(process.cwd(), "../../../..");
 
 const nextConfig: NextConfig = {
+  // keep the dev badge off the projector during live demos
+  devIndicators: false,
   cacheComponents: true,
   partialPrefetching: true,
   outputFileTracingRoot: repoRoot,

@@ -1,20 +1,27 @@
 @import "tailwindcss";
 
-/* Calm, cinematic, mission control: deep space black, sun gold, one ice-blue accent. */
+/* Clean studio: pale cool sweep, deep ink, white surfaces. Agent swirl colours carry identity;
+   one action blue; learn-gate orange owns the lock. Tuned for a projector in a bright room. */
 @theme inline {
-  --color-space: #03040a;
-  --color-ink: #eef1f7;
-  --color-dim: #9aa3b5;
-  --color-acc: #7cc4ff;
-  --color-sun: #ffc56b;
-  --color-glass: rgba(14, 17, 26, 0.72);
-  --color-line: rgba(255, 255, 255, 0.1);
+  --color-ground: #eef1f5;
+  --color-surface: #ffffff;
+  --color-ink: #0e1526;
+  --color-dim: #4b5568;
+  --color-line: rgba(14, 21, 38, 0.12);
+  --color-acc: #2156d9;
+  --color-acc-wash: #eaf0fd;
+  --color-gate: #e26b1b;
+  --color-gate-ink: #a3460a;
+  --color-gate-wash: #fff3ea;
+  --color-done-ink: #13795b;
+  --color-done-wash: #e6f5ee;
   --font-sans: var(--font-inter), system-ui, sans-serif;
-  --font-display: var(--font-space-grotesk), var(--font-inter), sans-serif;
+  --font-display: var(--font-inter), system-ui, sans-serif;
+  --shadow-card: 0 1px 2px rgba(14, 21, 38, 0.06), 0 12px 32px -12px rgba(14, 21, 38, 0.18);
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 html,
@@ -22,10 +29,24 @@ body {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: var(--color-space);
+  background: var(--color-ground);
   color: var(--color-ink);
 }
 
 body {
-  font: 15px/1.5 var(--font-sans);
+  font: 16px/1.5 var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-acc) 22%, transparent);
+  color: var(--color-ink);
+}
+
+* {
+  caret-color: var(--color-acc);
+}
+
+*:focus-visible {
+  outline-color: var(--color-acc);
 }

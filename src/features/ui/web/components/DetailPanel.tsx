@@ -5,23 +5,24 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { OrchestrationPlan, UserRequest, WorkItem } from '../../../../types'
 import { formatTokens, isGateItem, isLocked, progressOf, timeAgo, type AgentBody, type GateState } from '@/lib/galaxy'
 import LockIcon from './LockIcon'
+import { HUB_NAME } from '@/lib/mock'
 
 type Detail =
   | { kind: 'project'; title: string; request: UserRequest | null; plan: OrchestrationPlan | null; agentCount: number }
   | { kind: 'agent'; agent: AgentBody; index: number; total: number }
 
 const PILL: Record<'done' | 'running' | 'queued' | 'locked' | 'yours', string> = {
-  done: 'bg-emerald-400/15 text-emerald-300',
-  running: 'bg-acc/15 text-acc',
-  queued: 'bg-white/8 text-dim',
-  locked: 'bg-[#FF8A3D]/15 text-[#FFC9A3]',
-  yours: 'bg-[#FF8A3D]/20 text-[#FFC9A3]',
+  done: 'bg-done-wash text-done-ink',
+  running: 'bg-acc-wash text-acc',
+  queued: 'bg-ground text-dim',
+  locked: 'bg-gate-wash text-gate-ink',
+  yours: 'bg-gate-ink text-surface',
 }
 const PILL_TEXT = { done: 'Done', running: 'Running', queued: 'Queued', locked: 'Locked', yours: 'Your turn' }
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between gap-3 border-t border-line py-2 text-[13px]">
+    <div className="flex justify-between gap-3 border-t border-line py-2 text-sm">
       <span className="text-dim">{label}</span>
       <b className="text-right font-medium tabular-nums">{value}</b>
     </div>
@@ -32,7 +33,7 @@ function Progress({ value }: { value: number }) {
   return (
     <>
       <div className="mt-4 text-xs text-dim">Progress · <span className="tabular-nums">{value}%</span></div>
-      <div className="mb-3.5 mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/8">
+      <div className="mb-3.5 mt-1.5 h-1.5 overflow-hidden rounded-full bg-ground">
         <motion.i
           className="block h-full rounded-full bg-acc"
           initial={false}
@@ -53,7 +54,7 @@ function WorkList({ items, gate }: { items: WorkItem[]; gate: GateState | null }
         const yours = isGateItem(w, gate) && w.status !== 'done'
         const pill = locked ? 'locked' : yours ? 'yours' : w.status
         return (
-          <li key={w.id} className={`rounded-xl border p-3 ${locked ? 'border-[#FF8A3D]/30 bg-[#FF8A3D]/[.05]' : 'border-line bg-white/[.04]'}`}>
+          <li key={w.id} className={`rounded-xl border p-3 ${locked ? 'border-gate/35 bg-gate-wash/60' : 'border-line bg-ground/60'}`}>
             <div className="flex items-start justify-between gap-2">
               <b className="text-sm font-medium leading-snug">{w.title}</b>
               <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${PILL[pill]}`}>
@@ -61,9 +62,9 @@ function WorkList({ items, gate }: { items: WorkItem[]; gate: GateState | null }
                 {PILL_TEXT[pill]}
               </span>
             </div>
-            <p className="mt-1 text-[13px] leading-normal text-dim">{w.description}</p>
+            <p className="mt-1 text-sm leading-normal text-dim">{w.description}</p>
             {locked && gate && (
-              <p className="mt-1.5 text-[12px] text-[#FFC9A3]">Unlocks after you explain {gate.gate.concept}.</p>
+              <p className="mt-1.5 text-[12px] text-gate-ink">Unlocks after you explain {gate.gate.concept}.</p>
             )}
             <p className="mt-1.5 text-[11px] text-dim tabular-nums">~{formatTokens(w.estimatedTokens)} tokens</p>
           </li>
@@ -82,7 +83,7 @@ function ConceptCheck({ gate, onPass }: { gate: GateState; onPass: () => void })
 
   if (gate.passed) {
     return (
-      <div className="mt-4 rounded-2xl border border-emerald-400/25 bg-emerald-400/[.06] p-3.5 text-sm leading-relaxed text-emerald-200">
+      <div className="mt-4 rounded-2xl border border-done-ink/20 bg-done-wash p-3.5 text-sm leading-relaxed text-done-ink">
         Unlocked. You explained {gate.gate.concept}, so “{gate.lockedTitle}” is building now.
       </div>
     )
@@ -99,8 +100,8 @@ function ConceptCheck({ gate, onPass }: { gate: GateState; onPass: () => void })
   }
 
   return (
-    <form onSubmit={submit} className="mt-4 rounded-2xl border border-[#FF8A3D]/35 bg-[#FF8A3D]/[.07] p-3.5">
-      <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#FFC9A3]">
+    <form onSubmit={submit} className="mt-4 rounded-2xl border border-gate/40 bg-gate-wash p-3.5">
+      <div className="flex items-center gap-1.5 text-[12px] font-medium text-gate-ink">
         <LockIcon className="size-3.5" />
         “{gate.lockedTitle}” is locked until you explain it
       </div>
@@ -114,16 +115,16 @@ function ConceptCheck({ gate, onPass }: { gate: GateState; onPass: () => void })
         rows={4}
         placeholder="Type or say it in your own words…"
         aria-describedby={hint ? 'concept-hint' : undefined}
-        className="mt-2.5 w-full resize-none rounded-xl border border-line bg-space/60 p-2.5 text-sm leading-relaxed text-ink outline-none placeholder:text-dim focus-visible:border-[#FF8A3D]/70"
+        className="mt-2.5 w-full resize-none rounded-xl border border-line bg-ground p-2.5 text-sm leading-relaxed text-ink outline-none placeholder:text-dim focus-visible:border-gate"
       />
       {hint && (
-        <p id="concept-hint" role="status" className="mt-1.5 text-[12px] text-[#FFC9A3]">
+        <p id="concept-hint" role="status" className="mt-1.5 text-[12px] text-gate-ink">
           {hint}
         </p>
       )}
       <button
         type="submit"
-        className="mt-2.5 min-h-11 w-full cursor-pointer rounded-xl bg-[#FF8A3D] text-sm font-semibold text-space transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC9A3]"
+        className="mt-2.5 min-h-11 w-full cursor-pointer rounded-xl bg-gate-ink text-sm font-semibold text-surface transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gate-ink"
       >
         Check my explanation
       </button>
@@ -144,17 +145,17 @@ function Body({ d, onBack, isSample, gate, onPassGate }: { d: Detail; onBack: ()
     const tokens = items.reduce((s, w) => s + w.estimatedTokens, 0)
     return (
       <>
-        <div className="text-xs text-dim">Project</div>
-        <h2 ref={heading} tabIndex={-1} className="mt-1 font-display text-[26px] font-bold leading-tight outline-none">{d.title}</h2>
-        <div className="text-sm text-acc">
+        <div className="text-xs text-dim">Project · coordinated by {HUB_NAME}</div>
+        <h2 ref={heading} tabIndex={-1} className="mt-1 text-[28px] font-semibold leading-tight tracking-[-0.02em] outline-none">{d.title}</h2>
+        <div className="text-sm font-medium text-acc">
           {d.plan ? `Built by ${d.agentCount} agent${d.agentCount === 1 ? '' : 's'}` : 'Planning…'}
         </div>
         {d.request && (
-          <div className="my-4 rounded-2xl border border-line bg-white/[.04] p-3.5 text-sm leading-relaxed">
+          <div className="my-4 rounded-2xl border border-line bg-ground/60 p-3.5 text-sm leading-relaxed">
             <span className="text-dim">You said: </span>“{d.request.text}”
           </div>
         )}
-        {d.plan && <p className="text-[13px] leading-relaxed text-dim">{d.plan.rationale}</p>}
+        {d.plan && <p className="text-sm leading-relaxed text-dim">{d.plan.rationale}</p>}
         <Progress value={progressOf(items)} />
         <Row label="Agents" value={String(d.agentCount)} />
         <Row label="Parts done" value={`${items.filter((w) => w.status === 'done').length} of ${items.length}`} />
@@ -172,10 +173,11 @@ function Body({ d, onBack, isSample, gate, onPassGate }: { d: Detail; onBack: ()
       <div className="text-xs text-dim">
         Agent {d.index + 1} of {d.total}
       </div>
-      <h2 ref={heading} tabIndex={-1} className="mt-1 font-display text-[26px] font-bold leading-tight outline-none" style={{ color: a.c1 }}>
+      <h2 ref={heading} tabIndex={-1} className="mt-1 flex items-center gap-2.5 text-[28px] font-semibold leading-tight tracking-[-0.02em] outline-none">
+        <i className="size-3.5 shrink-0 rounded-full" style={{ background: a.c2 }} aria-hidden="true" />
         {a.name}
       </h2>
-      {a.capabilities.length > 0 && <div className="text-sm text-acc">{a.capabilities.join(' · ')}</div>}
+      <div className="text-sm font-medium text-acc">Runs on {a.model}{a.capabilities.length > 0 && <span className="font-normal text-dim"> · {a.capabilities.join(' · ')}</span>}</div>
       {isGateAgent && gate && <ConceptCheck gate={gate} onPass={onPassGate} />}
       <Progress value={a.progress} />
       <Row label="Status" value={a.status} />
@@ -193,9 +195,9 @@ function BackButton({ onBack, isSample }: { onBack: () => void; isSample: boolea
       <button
         type="button"
         onClick={onBack}
-        className="mt-3.5 min-h-11 w-full cursor-pointer rounded-xl border border-line bg-white/6 text-sm font-semibold transition hover:bg-white/12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
+        className="mt-3.5 min-h-11 w-full cursor-pointer rounded-xl border border-line bg-surface text-sm font-semibold transition hover:bg-ground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
       >
-        Back to the galaxy
+        Back to overview
       </button>
       {isSample && <div className="mt-3 text-xs text-dim">Example project</div>}
     </>
@@ -226,7 +228,7 @@ export default function DetailPanel({
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: reduce ? 0 : 40 }}
           transition={{ duration: reduce ? 0.15 : 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed z-30 overflow-auto rounded-[20px] border border-line bg-glass p-[22px] backdrop-blur-xl
+          className="fixed z-30 overflow-auto rounded-2xl border border-line bg-surface p-6 shadow-card
             max-sm:inset-x-2.5 max-sm:bottom-2.5 max-sm:max-h-[55%]
             sm:right-5 sm:top-5 sm:max-h-[calc(100%-40px)] sm:w-[360px]"
         >

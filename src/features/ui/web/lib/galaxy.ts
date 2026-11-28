@@ -1,12 +1,15 @@
 import type { AgentContract, OrchestrationPlan, UserRequest, WorkItem } from '../../../../types'
-import type { LearnGate } from './mock'
+import { AGENT_MODELS, type LearnGate } from './mock'
 
 export type AgentStatus = 'Done' | 'Working' | 'Queued' | 'Offline' | 'Your turn' | 'Locked'
 export type OrbState = 'queued' | 'working' | 'done' | 'waiting'
+export type MarbleTexture = 'flame' | 'wave' | 'stripes' | 'disk' | 'rainbow'
 
 export interface AgentBody {
   id: string
   name: string
+  model: string
+  texture: MarbleTexture
   capabilities: string[]
   status: AgentStatus
   orb: OrbState
@@ -20,6 +23,12 @@ export interface AgentBody {
   speed: number
   phase: number
 }
+
+// Each agent gets its own marble so they can be told apart at a glance, not just by colour.
+const TEXTURES: Record<string, MarbleTexture> = { planner: 'flame', frontend: 'wave', backend: 'stripes', tutor: 'disk' }
+const SPARE_TEXTURES: MarbleTexture[] = ['flame', 'wave', 'stripes', 'disk']
+// Starting angles on each orbit, spread so the marbles begin evenly around the centre.
+const PHASES = [0.5, 2.4, 3.6, 5.85, 1.4, 4.6]
 
 // Colour belongs to the agent, not its slot, so Tutor is always the warm one.
 const AGENT_COLOURS: Record<string, [string, string]> = {
@@ -96,6 +105,8 @@ export function buildAgentBodies(plan: OrchestrationPlan | null, directory: Agen
     return {
       id,
       name: agent?.name ?? id,
+      model: AGENT_MODELS[id] ?? 'AI agent',
+      texture: TEXTURES[id] ?? SPARE_TEXTURES[i % SPARE_TEXTURES.length],
       capabilities: agent?.capabilities ?? [],
       status,
       orb,
@@ -104,10 +115,10 @@ export function buildAgentBodies(plan: OrchestrationPlan | null, directory: Agen
       tokens: items.reduce((s, w) => s + w.estimatedTokens, 0),
       c1,
       c2,
-      radius: 1 + Math.min(items.length, 4) * 0.25,
-      orbit: 8 + i * 5,
+      radius: 1.35 + Math.min(items.length, 4) * 0.3,
+      orbit: 7.5 + i * 4.5,
       speed: 0.22 / (1 + i * 0.6),
-      phase: i * 1.7,
+      phase: PHASES[i % PHASES.length],
     }
   })
 }

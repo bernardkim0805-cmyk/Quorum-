@@ -13,6 +13,20 @@ export const AGENTS: AgentContract[] = [
 ]
 
 /**
+ * Which AI runs each agent, and the marble texture it gets. The shared contract has no model field yet,
+ * so the UI keeps this until the router (Sharvesh) and the API wrapper (Bernard) report real assignments.
+ */
+export const AGENT_MODELS: Record<string, string> = {
+  planner: 'Claude',
+  frontend: 'Gemini',
+  backend: 'Gemini',
+  tutor: 'Claude',
+}
+
+/** The centre marble: VoiceOS holds the shared context every agent reads and writes. */
+export const HUB_NAME = 'VoiceOS'
+
+/**
  * A learn gate: the Tutor's work item keeps another item locked until the student
  * explains the concept in their own words. The shared contract has no field for this yet,
  * so the UI carries it here until the learning feature (Mars) defines it.

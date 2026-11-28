@@ -1,0 +1,593 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-28T16:40:17.928722+00:00",
+  "title": "Design System: Quorum",
+  "extensions": {
+    "colorMeta": {
+      "studio-ground": {
+        "role": "neutral",
+        "displayName": "Studio Ground",
+        "canonical": "oklch(95.7% 0.006 255.5)",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#242527",
+          "#404244",
+          "#5f6164",
+          "#808286",
+          "#a3a5a8",
+          "#c8c9cb",
+          "#edeef0"
+        ]
+      },
+      "surface-white": {
+        "role": "neutral",
+        "displayName": "Surface White",
+        "canonical": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "deep-ink": {
+        "role": "neutral",
+        "displayName": "Deep Ink",
+        "canonical": "oklch(19.8% 0.036 266.2)",
+        "tonalRamp": [
+          "#090b11",
+          "#20252f",
+          "#3b4250",
+          "#586174",
+          "#798297",
+          "#9da5b6",
+          "#c3c9d7",
+          "#eaeef8"
+        ]
+      },
+      "slate-dim": {
+        "role": "neutral",
+        "displayName": "Slate Dim",
+        "canonical": "oklch(44.8% 0.034 263.2)",
+        "tonalRamp": [
+          "#080b11",
+          "#20252e",
+          "#3b4250",
+          "#586173",
+          "#798395",
+          "#9da5b5",
+          "#c3c9d6",
+          "#eaeff7"
+        ]
+      },
+      "action-blue": {
+        "role": "primary",
+        "displayName": "Action Blue",
+        "canonical": "oklch(50.5% 0.208 263.7)",
+        "tonalRamp": [
+          "#00062b",
+          "#051d5c",
+          "#143891",
+          "#2555cb",
+          "#457af2",
+          "#73a2ff",
+          "#a2c8ff",
+          "#d4efff"
+        ]
+      },
+      "action-wash": {
+        "role": "primary",
+        "displayName": "Action Wash",
+        "canonical": "oklch(95.4% 0.019 266.0)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#23252a",
+          "#3f424a",
+          "#5d616b",
+          "#7d828d",
+          "#a1a5ae",
+          "#c6c9d0",
+          "#eceef3"
+        ]
+      },
+      "gate-orange": {
+        "role": "secondary",
+        "displayName": "Learn-Gate Orange",
+        "canonical": "oklch(66.0% 0.170 48.1)",
+        "tonalRamp": [
+          "#1e0100",
+          "#470f00",
+          "#732500",
+          "#a33c00",
+          "#ca5f19",
+          "#e48c5d",
+          "#fcb793",
+          "#ffe3ca"
+        ]
+      },
+      "gate-ink": {
+        "role": "secondary",
+        "displayName": "Gate Ink",
+        "canonical": "oklch(50.9% 0.138 46.0)",
+        "tonalRamp": [
+          "#1c0300",
+          "#421500",
+          "#6c2c06",
+          "#994515",
+          "#bf673b",
+          "#da916e",
+          "#f4ba9f",
+          "#ffe5d2"
+        ]
+      },
+      "gate-wash": {
+        "role": "secondary",
+        "displayName": "Gate Wash",
+        "canonical": "oklch(97.1% 0.018 59.5)",
+        "tonalRamp": [
+          "#0d0b08",
+          "#292420",
+          "#47403b",
+          "#685f58",
+          "#8a8079",
+          "#aba39d",
+          "#cec8c3",
+          "#f2edea"
+        ]
+      },
+      "done-ink": {
+        "role": "tertiary",
+        "displayName": "Done Ink",
+        "canonical": "oklch(51.4% 0.100 167.1)",
+        "tonalRamp": [
+          "#001008",
+          "#002d1f",
+          "#094e3a",
+          "#1b7156",
+          "#449477",
+          "#77b49b",
+          "#a7d5c2",
+          "#d8f7e9"
+        ]
+      },
+      "done-wash": {
+        "role": "tertiary",
+        "displayName": "Done Wash",
+        "canonical": "oklch(95.7% 0.018 166.4)",
+        "tonalRamp": [
+          "#090c0a",
+          "#212724",
+          "#3c4440",
+          "#59645f",
+          "#798680",
+          "#9ea8a3",
+          "#c3cbc8",
+          "#eaf0ed"
+        ]
+      },
+      "glass-planner-blue": {
+        "role": "agent",
+        "displayName": "Planner Glass Blue",
+        "canonical": "oklch(64.8% 0.189 258.5)",
+        "tonalRamp": [
+          "#000828",
+          "#002156",
+          "#043d89",
+          "#135cc0",
+          "#3a7fe7",
+          "#6da5fb",
+          "#9fcbff",
+          "#d2f1ff"
+        ]
+      },
+      "glass-frontend-violet": {
+        "role": "agent",
+        "displayName": "Frontend Glass Violet",
+        "canonical": "oklch(62.8% 0.230 297.0)",
+        "tonalRamp": [
+          "#11002a",
+          "#2e0a5a",
+          "#4f1f8e",
+          "#7235c6",
+          "#935cee",
+          "#b18bff",
+          "#d2b7ff",
+          "#f4e3ff"
+        ]
+      },
+      "glass-backend-teal": {
+        "role": "agent",
+        "displayName": "Backend Glass Teal",
+        "canonical": "oklch(74.5% 0.146 167.7)",
+        "tonalRamp": [
+          "#001207",
+          "#00311d",
+          "#005336",
+          "#007852",
+          "#009b72",
+          "#58bb98",
+          "#94dbbf",
+          "#ccfbe7"
+        ]
+      },
+      "glass-tutor-amber": {
+        "role": "agent",
+        "displayName": "Tutor Glass Amber",
+        "canonical": "oklch(75.0% 0.167 50.5)",
+        "tonalRamp": [
+          "#1e0100",
+          "#461100",
+          "#722700",
+          "#a13e00",
+          "#c76214",
+          "#e28d5b",
+          "#fbb892",
+          "#ffe3c9"
+        ]
+      },
+      "hub-glass": {
+        "role": "agent",
+        "displayName": "Hub Clear Glass",
+        "canonical": "oklch(90.6% 0.030 240.2)",
+        "tonalRamp": [
+          "#070c0f",
+          "#1e262c",
+          "#38444d",
+          "#54646f",
+          "#748591",
+          "#99a7b2",
+          "#c0cbd3",
+          "#e8f0f5"
+        ]
+      },
+      "hub-dot": {
+        "role": "agent",
+        "displayName": "Hub Dot Slate Blue",
+        "canonical": "oklch(63.6% 0.064 246.7)",
+        "tonalRamp": [
+          "#040c15",
+          "#162735",
+          "#2d445a",
+          "#456581",
+          "#6686a4",
+          "#8ea8c1",
+          "#b7cce0",
+          "#e2f1fe"
+        ]
+      },
+      "swirl-red": {
+        "role": "interior",
+        "displayName": "Toy Marble Red",
+        "canonical": "oklch(59.3% 0.211 28.1)",
+        "tonalRamp": [
+          "#240000",
+          "#500000",
+          "#810005",
+          "#b51314",
+          "#de443a",
+          "#f77b6d",
+          "#ffab9e",
+          "#ffdbd1"
+        ]
+      },
+      "swirl-yellow": {
+        "role": "interior",
+        "displayName": "Toy Marble Yellow",
+        "canonical": "oklch(84.0% 0.172 90.4)",
+        "tonalRamp": [
+          "#150800",
+          "#372000",
+          "#5b3c00",
+          "#835900",
+          "#a67c00",
+          "#c3a139",
+          "#e1c77f",
+          "#ffeebd"
+        ]
+      },
+      "swirl-blue": {
+        "role": "interior",
+        "displayName": "Toy Marble Blue",
+        "canonical": "oklch(49.0% 0.216 264.4)",
+        "tonalRamp": [
+          "#00052d",
+          "#061c5e",
+          "#153794",
+          "#2554ce",
+          "#4478f6",
+          "#72a1ff",
+          "#a2c8ff",
+          "#d3efff"
+        ]
+      },
+      "swirl-green": {
+        "role": "interior",
+        "displayName": "Toy Marble Green",
+        "canonical": "oklch(62.8% 0.168 148.7)",
+        "tonalRamp": [
+          "#001100",
+          "#003006",
+          "#005216",
+          "#007728",
+          "#2b9a4b",
+          "#6aba79",
+          "#9fdba8",
+          "#d2fbd7"
+        ]
+      },
+      "swirl-cream": {
+        "role": "interior",
+        "displayName": "Toy Marble Cream",
+        "canonical": "oklch(95.9% 0.010 87.5)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262522",
+          "#44423e",
+          "#63615c",
+          "#84827c",
+          "#a7a5a0",
+          "#cac9c5",
+          "#efeeec"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "rgba(14, 21, 38, 0.12)",
+        "tonalRamp": [
+          "#090b11",
+          "#20252f",
+          "#3b4250",
+          "#586174",
+          "#798297",
+          "#9da5b6",
+          "#c3c9d7",
+          "#eaeef8"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Project title in the header; text-wrap balance."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Detail-panel heading, led by the agent's colour dot."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Header status, gate banner, request bar fields and buttons."
+      },
+      "body-sm": {
+        "displayName": "Body Small",
+        "purpose": "Panel prose, stat rows, work-item titles, panel buttons."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Marble labels: bold model, 70% role, dim status."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Progress caption and gate hints."
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "Status pills and token estimates only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 1px 2px rgba(14, 21, 38, 0.06), 0 12px 32px -12px rgba(14, 21, 38, 0.18)",
+        "purpose": "Floating chrome: detail panel, request bar, gate banner, hint chip."
+      },
+      {
+        "name": "label",
+        "value": "0 1px 2px rgba(14,21,38,.06), 0 4px 12px -4px rgba(14,21,38,.12)",
+        "purpose": "Smaller lift for marble labels and the gate label."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "All UI enter/exit (0.3s, 4px rise), panel slide (0.45s, 40px), progress width (0.6s)."
+      },
+      {
+        "name": "camera-flight",
+        "value": "1.6s cubic ease-in-out",
+        "purpose": "Camera flies to a focused marble, then follows it on its orbit; 0.01s under reduced motion."
+      },
+      {
+        "name": "state-ease",
+        "value": "exponential, rate 4/s",
+        "purpose": "Marble state changes (saturation, frost, glow) ease, never snap."
+      },
+      {
+        "name": "completion-swell",
+        "value": "2.2s, scale +10%, white emissive up to 0.9",
+        "purpose": "The hub's one-time finish flare, the only emissive besides the queued pale. Skipped under reduced motion."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "scene speed x0.2",
+        "purpose": "Orbits and tether flow slow to 20%; finish flare skipped; panel slide removed; camera flights instant."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      }
+    ],
+    "scene": {
+      "ground": "Canvas radial sweep #FFFFFF -> #EEF1F5 (55%) -> #DCE1E9, centre (512,430) r760, with a faint horizon band rgba(201,209,221,.35)",
+      "lighting": "studio_small_03 HDRI (not shown as background) plus two rect Lightformers (intensity 3 and 1.6)",
+      "toneMapping": "Neutral, exposure 1",
+      "shadows": "none",
+      "glass": {
+        "transmission": 1,
+        "roughness": 0.05,
+        "ior": 1.5,
+        "thickness": 1.5,
+        "clearcoat": 1,
+        "clearcoatRoughness": 0.02,
+        "envMapIntensity": 1.2,
+        "attenuationDistance": "6R",
+        "shellColour": "white lerp 30% to agent glass"
+      },
+      "ribbonStyles": {
+        "planner": "flame",
+        "frontend": "wave",
+        "backend": "stripes",
+        "tutor": "disk: narrow blue/red band, 0.36R wide, across clear glass",
+        "hub": "rainbow"
+      },
+      "states": {
+        "queued": "ribbon lifted toward white (white emissive 0.6), glass roughness +0.03, orbit 7% ink",
+        "working": "full ribbon colour, no emissive, clear glass, orbit 12% ink; label carries status",
+        "waiting": "full ribbon colour, no emissive, clear glass, orbit 12% ink; label carries status",
+        "done": "full ribbon colour, no emissive, clear glass, orbit 16% ink"
+      },
+      "tether": "dashed gate orange, dash 0.6 gap 0.45, 95% opacity, dashes flow toward the locked agent, bows around the hub",
+      "labels": "DOM pills reprojected each frame; overlapping pills nudged apart; gate tag takes the first clear spot on its tether at t = 0.5, 0.36, 0.64, 0.24, 0.76"
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Launch: the single call to action in the request bar.",
+      "html": "<button class=\"ds-btn-primary\">Launch</button>",
+      "css": ".ds-btn-primary { min-height: 44px; padding: 0 20px; border: none; border-radius: 9999px; background: var(--color-acc, #2156d9); color: #fff; font: 600 15px/1 Inter, system-ui, sans-serif; cursor: pointer; transition: filter .15s; } .ds-btn-primary:hover { filter: brightness(1.1); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-acc, #2156d9); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: .6; cursor: wait; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Back to overview: full-width quiet button at the foot of the panel.",
+      "html": "<button class=\"ds-btn-secondary\">Back to overview</button>",
+      "css": ".ds-btn-secondary { width: 100%; min-height: 44px; border: 1px solid rgba(14,21,38,.12); border-radius: 12px; background: #fff; color: #0e1526; font: 600 14px/1 Inter, system-ui, sans-serif; cursor: pointer; transition: background .15s; } .ds-btn-secondary:hover { background: #eef1f5; } .ds-btn-secondary:focus-visible { outline: 2px solid #2156d9; outline-offset: 2px; }"
+    },
+    {
+      "name": "Gate Button",
+      "kind": "button",
+      "refersTo": "button-gate",
+      "description": "Check my explanation: submits the concept check; gate ink, never action blue.",
+      "html": "<button class=\"ds-btn-gate\">Check my explanation</button>",
+      "css": ".ds-btn-gate { width: 100%; min-height: 44px; border: none; border-radius: 12px; background: #a3460a; color: #fff; font: 600 14px/1 Inter, system-ui, sans-serif; cursor: pointer; transition: filter .15s; } .ds-btn-gate:hover { filter: brightness(1.1); } .ds-btn-gate:focus-visible { outline: 2px solid #a3460a; outline-offset: 2px; }"
+    },
+    {
+      "name": "Request Bar",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Bottom-centre white pill holding the request field, preference select, agent cap and Launch.",
+      "html": "<form class=\"ds-bar\" onsubmit=\"return false\"><input class=\"ds-field\" placeholder=\"What are you stuck on?\"><span class=\"ds-sel\"><select class=\"ds-field ds-select\"><option>Balanced</option></select><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"#4b5568\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6l4 4 4-4\"/></svg></span><button class=\"ds-bar-go\">Launch</button></form>",
+      "css": ".ds-bar { display: flex; gap: 8px; align-items: center; max-width: 672px; padding: 8px; background: #fff; border: 1px solid rgba(14,21,38,.12); border-radius: 9999px; box-shadow: 0 1px 2px rgba(14,21,38,.06), 0 12px 32px -12px rgba(14,21,38,.18); font-family: Inter, system-ui, sans-serif; } .ds-field { min-height: 44px; padding: 0 16px; border: 1px solid rgba(14,21,38,.12); border-radius: 9999px; background: rgba(238,241,245,.7); color: #0e1526; font-size: 15px; outline: none; transition: border-color .15s, box-shadow .15s; } .ds-field { flex: 1; } .ds-sel { position: relative; flex: 0 0 auto; display: flex; } .ds-select { padding: 0 40px 0 16px; appearance: none; -webkit-appearance: none; cursor: pointer; } .ds-sel svg { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; } .ds-field::placeholder { color: #4b5568; } .ds-field:focus-visible { border-color: #2156d9; box-shadow: 0 0 0 2px rgba(33,86,217,.3); } .ds-bar-go { min-height: 44px; padding: 0 20px; border: none; border-radius: 9999px; background: #2156d9; color: #fff; font: 600 15px/1 Inter, system-ui, sans-serif; cursor: pointer; } .ds-bar-go:hover { filter: brightness(1.1); } .ds-bar-go:focus-visible { outline: 2px solid #2156d9; outline-offset: 2px; }"
+    },
+    {
+      "name": "Marble Label",
+      "kind": "chip",
+      "refersTo": "marble-label",
+      "description": "White pill under each marble: agent colour dot, bold model, role, dim status.",
+      "html": "<button class=\"ds-label\"><i class=\"ds-dot\" style=\"background:#9b5cff\"></i><b>Gemini</b><span class=\"ds-role\">Frontend</span><span class=\"ds-sub\">· Locked</span></button>",
+      "css": ".ds-label { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; border: 1px solid rgba(14,21,38,.12); border-radius: 9999px; background: rgba(255,255,255,.9); color: #0e1526; font: 500 13px/1.4 Inter, system-ui, sans-serif; white-space: nowrap; cursor: pointer; box-shadow: 0 1px 2px rgba(14,21,38,.06), 0 4px 12px -4px rgba(14,21,38,.12); transition: background .15s; } .ds-label b { font-weight: 600; } .ds-dot { width: 8px; height: 8px; border-radius: 9999px; } .ds-role { color: rgba(14,21,38,.7); } .ds-sub { color: #4b5568; } .ds-label:hover { background: #fff; } .ds-label:focus-visible { outline: 2px solid #2156d9; outline-offset: 2px; }"
+    },
+    {
+      "name": "Gate Banner",
+      "kind": "custom",
+      "refersTo": "gate-banner",
+      "description": "Header line naming the locked part and the concept that unlocks it.",
+      "html": "<button class=\"ds-gate\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"#e26b1b\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"7\" width=\"10\" height=\"7\" rx=\"1.6\"/><path d=\"M5.5 7V5a2.5 2.5 0 0 1 5 0v2\"/></svg><span><span class=\"ds-gate-lead\">“Editor screen” is yours to learn.</span> <span class=\"ds-gate-cta\">Explain React state to unlock it <svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 8h10M9 4l4 4-4 4\"/></svg></span></span></button>",
+      "css": ".ds-gate { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 16px 8px 12px; border: 1px solid rgba(226,107,27,.4); border-radius: 16px; background: #fff; font: 400 15px/1.375 Inter, system-ui, sans-serif; text-align: left; cursor: pointer; box-shadow: 0 1px 2px rgba(14,21,38,.06), 0 12px 32px -12px rgba(14,21,38,.18); transition: border-color .15s; } .ds-gate:hover { border-color: rgba(226,107,27,.7); } .ds-gate:focus-visible { outline: 2px solid #2156d9; outline-offset: 2px; } .ds-gate-lead { color: #0e1526; } .ds-gate-cta { display: inline-flex; align-items: center; gap: 4px; color: #a3460a; }"
+    },
+    {
+      "name": "Status Pills",
+      "kind": "chip",
+      "refersTo": "status-pill-done",
+      "description": "Work-item states: wash plus ink; Your turn is the only solid pill.",
+      "html": "<div class=\"ds-pills\"><span class=\"ds-pill ds-done\">Done</span><span class=\"ds-pill ds-run\">Running</span><span class=\"ds-pill ds-queued\">Queued</span><span class=\"ds-pill ds-locked\">Locked</span><span class=\"ds-pill ds-yours\">Your turn</span></div>",
+      "css": ".ds-pills { display: flex; gap: 8px; flex-wrap: wrap; } .ds-pill { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 9999px; font: 500 11px/1.5 Inter, system-ui, sans-serif; } .ds-done { background: #e6f5ee; color: #13795b; } .ds-run { background: #eaf0fd; color: #2156d9; } .ds-queued { background: #eef1f5; color: #4b5568; } .ds-locked { background: #fff3ea; color: #a3460a; } .ds-yours { background: #a3460a; color: #fff; }"
+    },
+    {
+      "name": "Detail Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Right-hand white panel: headline with agent dot, action-blue meta line, progress, hairline stat rows.",
+      "html": "<aside class=\"ds-panel\"><h2 class=\"ds-h\"><i style=\"background:#3d8bff\"></i>Planner</h2><div class=\"ds-meta\">Runs on Claude</div><div class=\"ds-cap\">Progress · 67%</div><div class=\"ds-track\"><i style=\"width:67%\"></i></div><div class=\"ds-row\"><span>Status</span><b>Working</b></div><div class=\"ds-row\"><span>Est. tokens</span><b>4.2k</b></div></aside>",
+      "css": ".ds-panel { width: 360px; padding: 24px; background: #fff; border: 1px solid rgba(14,21,38,.12); border-radius: 16px; box-shadow: 0 1px 2px rgba(14,21,38,.06), 0 12px 32px -12px rgba(14,21,38,.18); color: #0e1526; font-family: Inter, system-ui, sans-serif; } .ds-h { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 28px; font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; } .ds-h i { width: 14px; height: 14px; border-radius: 9999px; } .ds-meta { font-size: 14px; font-weight: 500; color: #2156d9; } .ds-cap { margin-top: 16px; font-size: 12px; color: #4b5568; font-variant-numeric: tabular-nums; } .ds-track { height: 6px; margin: 6px 0 14px; border-radius: 9999px; background: #eef1f5; overflow: hidden; } .ds-track i { display: block; height: 100%; border-radius: 9999px; background: #2156d9; } .ds-row { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid rgba(14,21,38,.12); font-size: 14px; } .ds-row span { color: #4b5568; } .ds-row b { font-weight: 500; font-variant-numeric: tabular-nums; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Marble Studio",
+    "overview": "Quorum is a photographer's sweep with a handful of glass marbles set on it. A pale, cool, shadowless ground fades from white at the centre to soft grey at the edges, with a faint horizon band for the glass to refract. On it sit real-looking marbles: clear physical glass, each with a coloured ribbon suspended inside. The hub marble is clear and carries a rainbow ribbon, since every colour meets there. Agent marbles circle it on hairline orbits. Everything readable sits on solid white chrome laid over the scene: the header top-left, white pill labels under each marble, the request bar bottom-centre, and a detail panel on the right.\n\nThe marbles hold the colour and the chrome stays quiet. Interface colour is limited to one action blue, one learn-gate orange and one done green. Each has a deep ink for text and a pale wash for fills. The scene is tuned for a laptop mirrored to a projector in a bright room, so contrast stays high, type stays large and nothing depends on darkness. The world rejects the dark sci-fi \"AI dashboard\": no space, no starfield, no dark ground, and no shadows cast on the floor.",
+    "keyCharacteristics": [
+      "Light studio sweep (white to studio ground to #DCE1E9), no cast shadows.",
+      "Physical glass marbles: transmission 1, roughness 0.05, IOR 1.5, thickness 1.5, clearcoat 1, per-agent attenuation tint.",
+      "Interiors are toy-marble ribbons (flame, wave, stripes, disk, rainbow) that stay still inside the glass while the marbles orbit.",
+      "The glass stays clear in every state. Only a queued marble changes, with its ribbon paled toward white.",
+      "Solid white chrome with hairline borders and one soft card shadow. No blur, no frosting.",
+      "Inter throughout, tabular numerals for every count."
+    ],
+    "rules": [
+      {
+        "name": "The Glass Holds The Colour Rule",
+        "body": "Saturated colour lives inside the marbles. The chrome uses only ink, white, and the three functional accents, each as ink plus wash.",
+        "section": "colors"
+      },
+      {
+        "name": "The Gate Owns Orange Rule",
+        "body": "Gate orange and its ink and wash appear only on things that belong to the learn gate: the lock, the tether, the gate banner and label, the concept check, and the Locked and Your-turn pills. The Tutor's amber glass is the one agent colour in that family, because the Tutor is the gate keeper.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Action Rule",
+        "body": "Action blue marks what you can act on, and what is in progress, everywhere. It is never decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Across-The-Room Rule",
+        "body": "Nothing a judge must read goes below 13px. 11-12px is reserved for metadata that is also available elsewhere.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Count Rule",
+        "body": "Percentages, token counts and \"n of m\" values always use `tabular-nums`.",
+        "section": "typography"
+      },
+      {
+        "name": "The No Floor Shadow Rule",
+        "body": "Marbles never cast or receive shadows. Their weight comes from refraction and highlights. This look was pinned by the user.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Solid Chrome Rule",
+        "body": "Glass belongs to the marbles. Interface surfaces are opaque white (labels at 90%) with no backdrop blur.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** put saturated colour inside the glass and keep chrome to ink, white and the three functional accents.",
+      "**Do** keep each agent's glass colour and ribbon shape fixed to that agent across every surface: marble, label dot and panel heading.",
+      "**Do** use the physical glass recipe (transmission 1, roughness 0.05, IOR 1.5, thickness 1.5) and show state only through the ribbon: paled toward white when queued, full colour otherwise.",
+      "**Do** give every floating chrome surface solid white, a 1px hairline and the Card shadow.",
+      "**Do** keep interactive targets at least 44px tall, with a 2px action-blue focus outline at 2px offset.",
+      "**Do** use tabular numerals for every count, percentage and token estimate."
+    ],
+    "donts": [
+      "**Don't** use a dark ground, a space scene or a starfield. The sweep stays light.",
+      "**Don't** add cast or contact shadows under the marbles.",
+      "**Don't** frost or blur interface panels. Glass is for marbles only.",
+      "**Don't** use gate orange for anything that is not part of the learn gate.",
+      "**Don't** add a second action colour. Blue is the only call to action.",
+      "**Don't** spin the ribbon inside a marble. The marbles orbit while their interiors stay still.",
+      "**Don't** make a marble glow, pulse or frost to show it is working or waiting. The label carries that status."
+    ]
+  }
+}

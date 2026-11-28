@@ -19,13 +19,13 @@ import {
 } from '@/lib/mock'
 import { PROJECT_ID, buildAgentBodies, gateState, progressOf, titleFor } from '@/lib/galaxy'
 import DetailPanel, { type Detail } from './DetailPanel'
-import LockIcon from './LockIcon'
+import LockIcon, { ArrowIcon } from './LockIcon'
 import RequestBar from './RequestBar'
 
 // WebGL only runs in the browser.
 const Galaxy = dynamic(() => import('./Galaxy'), {
   ssr: false,
-  loading: () => <div className="fixed inset-0 grid place-items-center text-sm text-dim">Loading galaxy…</div>,
+  loading: () => <div className="fixed inset-0 grid place-items-center text-sm text-dim">Loading…</div>,
 })
 
 function useReducedMotion() {
@@ -140,14 +140,14 @@ export default function QuorumApp() {
   return (
     <MotionConfig reducedMotion="user">
       <main>
-        <header className="pointer-events-none fixed left-6 top-5 z-10 max-w-[min(60vw,520px)]">
-          <h1 className="font-display text-[26px] font-bold leading-tight tracking-tight text-balance">{title}</h1>
-          <p className="mt-1 text-[13px] text-dim">
+        <header className="pointer-events-none fixed left-6 top-5 z-10 max-w-[min(60vw,680px)]">
+          <h1 className="text-[32px] font-semibold leading-tight tracking-[-0.025em] text-balance">{title}</h1>
+          <p className="mt-1 text-[15px] text-dim">
             {!plan
               ? 'Splitting the work…'
               : complete
                 ? `Done · ${items.length} parts ready to review`
-                : `${agents.length} agents in orbit · ${doneCount} of ${items.length} parts done${isSample ? ' · example project' : ''}`}
+                : `${agents.length} agents working · ${doneCount} of ${items.length} parts done${isSample ? ' · example project' : ''}`}
           </p>
 
           <AnimatePresence mode="wait">
@@ -160,12 +160,12 @@ export default function QuorumApp() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-                className="pointer-events-auto mt-3 flex min-h-11 items-center gap-2.5 rounded-2xl border border-[#FF8A3D]/35 bg-space/70 py-2 pl-3 pr-4 text-left text-[13px] leading-snug backdrop-blur-sm transition-colors hover:border-[#FF8A3D]/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
+                className="pointer-events-auto mt-3 flex min-h-11 items-center gap-2.5 rounded-2xl border border-gate/40 bg-surface py-2 pl-3 pr-4 text-left text-[15px] leading-snug shadow-card transition-colors hover:border-gate/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
               >
-                <LockIcon className="size-4 shrink-0 text-[#FF8A3D]" />
+                <LockIcon className="size-4 shrink-0 text-gate" />
                 <span>
                   <span className="text-ink">“{g.lockedTitle}” is yours to learn.</span>{' '}
-                  <span className="text-[#FFC9A3]">Explain {g.gate.concept} to unlock it →</span>
+                  <span className="inline-flex items-center gap-1 text-gate-ink">Explain {g.gate.concept} to unlock it<ArrowIcon className="size-4" /></span>
                 </span>
               </motion.button>
             )}
@@ -175,7 +175,7 @@ export default function QuorumApp() {
                 initial={{ opacity: 0, y: -4 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
-                className="mt-3 text-[13px] text-emerald-300"
+                className="mt-3 text-[15px] font-medium text-done-ink"
               >
                 Unlocked: you explained {g.gate.concept}. “{g.lockedTitle}” is building.
               </motion.p>
@@ -194,11 +194,11 @@ export default function QuorumApp() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
               transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-              className={`pointer-events-none fixed bottom-[86px] left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border px-3.5 py-2 text-[13px] backdrop-blur ${
-                error ? 'border-rose-400/30 bg-rose-950/80 text-rose-200' : 'border-line bg-glass text-dim'
+              className={`pointer-events-none fixed bottom-[86px] left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border px-3.5 py-2 text-[13px] ${
+                error ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-line bg-surface text-dim shadow-card'
               }`}
             >
-              {error ?? 'Drag to rotate · scroll to zoom · click a planet'}
+              {error ?? 'Drag to rotate · scroll to zoom · click a marble'}
             </motion.div>
           )}
         </AnimatePresence>

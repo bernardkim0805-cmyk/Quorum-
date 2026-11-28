@@ -26,11 +26,11 @@ export default function RequestBar({ onSubmit, busy }: { onSubmit: (input: UIReq
     }
   }
 
-  const field = 'rounded-full border border-line bg-white/5 text-sm outline-none transition focus-visible:border-acc focus-visible:ring-2 focus-visible:ring-acc/30'
+  const field = 'rounded-full border border-line bg-ground/70 text-[15px] outline-none transition focus-visible:border-acc focus-visible:ring-2 focus-visible:ring-acc/30'
   return (
     <form
       onSubmit={submit}
-      className="fixed inset-x-3 bottom-4 z-20 mx-auto flex max-w-2xl flex-wrap items-center gap-2 rounded-[22px] border border-line bg-glass p-2 backdrop-blur-xl sm:flex-nowrap sm:rounded-full"
+      className="fixed inset-x-3 bottom-4 z-20 mx-auto flex max-w-2xl flex-wrap items-center gap-2 rounded-[22px] border border-line bg-surface p-2 shadow-card sm:flex-nowrap sm:rounded-full"
     >
       <label className="sr-only" htmlFor="req">What do you need help with?</label>
       <input
@@ -42,19 +42,24 @@ export default function RequestBar({ onSubmit, busy }: { onSubmit: (input: UIReq
         autoComplete="off"
       />
       <label className="sr-only" htmlFor="pref">Preference</label>
-      <select
-        id="pref"
-        value={preference}
-        onChange={(e) => setPreference(e.target.value as Preference)}
-        className={`${field} min-h-11 cursor-pointer px-3`}
-      >
-        {PREFS.map((p) => (
-          <option key={p.value} value={p.value} className="bg-[#0e111a]">
-            {p.label}
-          </option>
-        ))}
-      </select>
-      <label className="flex min-h-11 cursor-text items-center gap-1.5 rounded-full border border-line bg-white/5 px-3 text-sm text-dim transition focus-within:border-acc focus-within:ring-2 focus-within:ring-acc/30">
+      <span className="relative">
+        <select
+          id="pref"
+          value={preference}
+          onChange={(e) => setPreference(e.target.value as Preference)}
+          className={`${field} min-h-11 w-full cursor-pointer appearance-none pl-4 pr-10`}
+        >
+          {PREFS.map((p) => (
+            <option key={p.value} value={p.value} className="bg-surface">
+              {p.label}
+            </option>
+          ))}
+        </select>
+        <svg viewBox="0 0 16 16" aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-dim" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 6l4 4 4-4" />
+        </svg>
+      </span>
+      <label className="flex min-h-11 cursor-text items-center gap-1.5 rounded-full border border-line bg-ground/70 px-3 text-[15px] text-dim transition focus-within:border-acc focus-within:ring-2 focus-within:ring-acc/30">
         Up to
         <input
           type="number"
@@ -62,7 +67,7 @@ export default function RequestBar({ onSubmit, busy }: { onSubmit: (input: UIReq
           max={4}
           value={maxParallelAgents}
           onChange={(e) => setMax(Math.max(2, Math.min(4, Number(e.target.value) || 2)))}
-          className="w-8 bg-transparent text-ink tabular-nums outline-none"
+          className="w-6 bg-transparent text-center text-ink tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           aria-label="Up to how many agents"
         />
         agents
@@ -70,7 +75,7 @@ export default function RequestBar({ onSubmit, busy }: { onSubmit: (input: UIReq
       <button
         type="submit"
         disabled={busy}
-        className="min-h-11 cursor-pointer rounded-full bg-acc px-5 text-sm font-semibold text-space transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc disabled:cursor-wait disabled:opacity-60 max-sm:flex-1"
+        className="min-h-11 cursor-pointer rounded-full bg-acc px-5 text-[15px] font-semibold text-surface transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc disabled:cursor-wait disabled:opacity-60 max-sm:flex-1"
       >
         {busy ? 'Planning…' : 'Launch'}
       </button>
