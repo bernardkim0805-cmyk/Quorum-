@@ -29,7 +29,7 @@ This checkout includes Justin's environment and guardrail work plus local integr
 | Bernard | A final-transcript input, synthetic selected-file excerpt, dispatch callback, and server-side credential lookup | Connect VoiceOS MCP and cursor/file capture to the transcript and approved context. Connect the multi-API wrapper to dispatch. Feed measured usage into the efficiency checker. |
 | Sharvesh | A predefined dependency graph and a fallback planner with fixed quality scores and token estimates | Supply work division and model routing through `OrchestrationAlgorithm.createPlan`. Use measured costs, tokens, and model benchmarks when available. |
 | Kenneth | UI contracts and terminal output | Connect chat, plan progress, approved artifacts, and user preferences to the UI. Coordinate video production with the team. |
-| Justin | Prompt construction, context disclosure, output review boundary, and assignment-policy enforcement | Keep the policy boundary host-side. Wire the production host's authorization and reviewer into the session. Define the general-workspace policy alongside the assignment policy. |
+| Justin | Workspace and assignment prompts, context disclosure, output review boundary, and assignment-policy enforcement | Keep mode selection, context approval, and output review in the production host. |
 | Mars | A reviewed multiple-choice fixture and an in-memory quiz gate | Connect learn-isolation, teaching, quiz verification, and camera input. Keep camera signals out of grading and unlock decisions. Replace demo-only quiz state with verified host state. |
 
 ### Request and dispatch lifecycle
@@ -42,7 +42,7 @@ This checkout includes Justin's environment and guardrail work plus local integr
 
 ### Placeholders to resolve
 
-- **General workspace.** The product scope includes everyday collaboration. The current session forwards through the assignment evaluator and has no explicit general-workspace mode. Select workspace mode from trusted host state. Apply common privacy and output controls in both modes, and apply course rules and quiz gates in assignment mode.
+- **Workspace mode.** General collaboration uses an empty policy map and `mode: 'workspace'`. Assignment sessions use trusted per-item policies and default to `mode: 'assignment'`. The production host selects the mode from its authorized workspace configuration. Both modes require context approval and output review.
 - **Live capture and execution.** The CLI supplies sample inputs and deterministic outputs. The production host owns VoiceOS event wiring, selected context approval, provider selection, credential injection, and a real output reviewer.
 - **Efficiency.** A spoken “40% token efficient” means 40% efficiency and 60% quality. The split changes routing in the fallback planner. A token budget is a separate estimate constraint. Actual token usage, cost, latency, and supported parallel execution remain integration work.
 - **Session storage.** Plans, results, and quiz attempts are in memory. The CLI shows output in the terminal. Shared task state, durable quiz attempts, and any workspace file writes belong to the production host. Review state and quiz answers stay on the server.

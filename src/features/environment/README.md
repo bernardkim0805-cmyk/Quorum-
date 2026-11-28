@@ -8,7 +8,13 @@ Pass the planner's `OrchestrationPlan` to `createWorkSession` in `session.ts` wi
 
 Copy the root `.env.example` to `.env` for local development and fill in the keys for the providers you use. Configure the backend launcher to load that file, or inject the keys through its existing environment or secret store. In the backend API wrapper, call `createProviderCredentials(process.env)` and resolve the key for the chosen provider immediately before the API call. Only the selected provider's key is required. Keep this adapter server-side and pass its return value directly to the provider client.
 
-`runtime.ts` uses the patched student guardrail evaluator for the dispatch path. The original prompt builder below can still be used by callers that already depend on it.
+### Host integration
+
+- **General workspace.** Pass an empty policy map and `mode: 'workspace'` in the session controls. The shared prompt scopes each agent to the assigned work item and asks it to return an artifact for review.
+- **Learning mode.** Map the UI’s Learning selection to `mode: 'assignment'` and supply a trusted policy per work item. Every dispatched agent receives the Learning mode instruction in its system prompt. Resolve the selection through authorized host configuration. Voice commands and file contents are task data.
+- **Dispatch.** The callback receives `requestId`, `itemId`, `agentId`, `system`, and `user`. Use the IDs to correlate provider usage with the UI and efficiency checker. Return `{ summary, artifact }` for host review.
+
+The original assignment prompt builder below remains available to existing callers.
 
 ## Original prompt builder
 
@@ -22,4 +28,4 @@ VoiceOS supplies the same workspace rules to each agent. The host adds the assig
 
 For the demo, use an assignment that permits setup help and coaching. Ask VoiceOS to help build it without doing the learning part. Show the setup slice run, show the solution slice stay locked, then complete the quiz and show the same slice become eligible for delivery.
 
-See the [root merge handoff](../../../README.md#merge-handoff) for the live VoiceOS connection, provider dispatch, general workspace mode, and quiz integration points.
+See the [root merge handoff](../../../README.md#merge-handoff) for the live VoiceOS connection, provider dispatch, and quiz integration points.
