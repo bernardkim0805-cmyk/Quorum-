@@ -1,1 +1,1 @@
-export const variant = 'hybrid'
+export const variant = 'openai'
