@@ -57,6 +57,7 @@ const sessions: SessionFactory = (plan, context, dispatch) =>
 - **Usage:** provider-reported token counts, or `null` when unknown. Never 0 as a stand-in.
 - **Shared context once:** the brief (instruction, selection, file index) is a byte-identical prefix in every agent message, so providers can cache it. File excerpts are not sent by the stand-in.
 - **Observers can't break a run:** their exceptions are ignored.
+- **Run IDs:** the host allocates a `runId` before planning (`renderRun`, `runStarted`), so a repeated request gets a new run. It's passed to `itemFinished` and returned on `HostRun`. Attempt IDs come from the session for each actual try.
 
 ## Merging the feature branches into `main`
 
