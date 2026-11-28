@@ -62,7 +62,7 @@ export function createAssignmentPlanner(
       })
       return {
         requestId: request.id,
-        rationale: `Selected connected agents using ${quality * 100}% quality and the estimated token budget.`,
+        rationale: `Selected connected agents using ${Math.round(quality * 100)}% quality and the estimated token budget.`,
         workItems,
       }
     },

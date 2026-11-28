@@ -6,8 +6,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit",
-    "predemo": "tsc -p tsconfig.json --emitDeclarationOnly false --declaration false",
-    "demo": "node scripts/demo.mjs",
+    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
+    "demo": "node --experimental-strip-types --no-warnings scripts/demo.mjs",
     "download": "zip -r quorum-contracts.zip README.md package.json package-lock.json tsconfig.json .env.example src scripts -x '**/.DS_Store'"
   },
   "devDependencies": {

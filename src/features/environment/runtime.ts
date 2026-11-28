@@ -1,6 +1,6 @@
 import type { OrchestrationPlan, WorkItem } from '../../types.js'
 import type { StudentGuardrailContext } from '../student-guardrails/contracts.js'
-import { evaluateStudentGuardrails } from '../student-guardrails/implementation.js'
+import { evaluateStudentGuardrails } from '../student-guardrails/implementation.ts'
 
 const providerKeyNames = {
   anthropic: 'ANTHROPIC_API_KEY',
@@ -24,12 +24,16 @@ export function createProviderCredentials(env: Readonly<Record<string, string | 
 export interface WorkItemContext {
   transcript?: string
   selectedFile?: { path: string; excerpt: string }
+  selection?: { text: string; provenance: 'agent-supplied' | 'adapter-read' }
+  files?: Array<{ refId: string; mimeType: string; byteCount: number; excerpt?: string }>
   upstreamSummaries?: readonly string[]
 }
 
 export interface ContextDisclosure {
   transcript?: boolean
   selectedFile?: boolean
+  selection?: boolean
+  files?: boolean
   upstreamSummaries?: boolean
 }
 
@@ -87,6 +91,16 @@ export function prepareWorkItem(
       selectedFile: selectedFile && {
         excerpt: selectedFile.excerpt.slice(0, 8_000),
       },
+      selection: disclosure.selection === true && context.selection ? {
+        text: context.selection.text.slice(0, 4_000),
+        provenance: context.selection.provenance,
+      } : undefined,
+      files: disclosure.files === true ? context.files?.slice(0, 10).map(file => ({
+        refId: file.refId,
+        mimeType: file.mimeType,
+        byteCount: file.byteCount,
+        excerpt: file.excerpt?.slice(0, 8_000),
+      })) : undefined,
       upstreamSummaries: disclosure.upstreamSummaries === true
         ? context.upstreamSummaries?.slice(0, 10).map(summary => summary.slice(0, 1_000))
         : undefined,

@@ -6,6 +6,8 @@ The intended UI feels like a group chat with a shared task plan, progress update
 
 ## Run the local demo
 
+Use Node.js 22.13 or newer for the demo and test runner.
+
 ```bash
 npm install
 npm run demo
@@ -81,4 +83,5 @@ Use **Code → Download ZIP** on GitHub, or run `npm run download`.
 ```bash
 npm install
 npm run check
+npm test
 ```

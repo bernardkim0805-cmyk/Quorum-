@@ -1,8 +1,8 @@
 import { createInterface } from 'node:readline/promises'
 import { stdin, stdout } from 'node:process'
-import { createAssignmentPlanner } from '../dist/features/algorithm/planner.js'
-import { createWorkSession } from '../dist/features/environment/session.js'
-import { planVoiceRequest } from '../dist/features/voice/preferences.js'
+import { createAssignmentPlanner } from '../src/features/algorithm/planner.ts'
+import { createWorkSession } from '../src/features/environment/session.ts'
+import { planVoiceRequest } from '../src/features/voice/preferences.ts'
 
 const steps = [
   { id: 'setup', capability: 'setup', title: 'Scaffold the grade calculator', description: 'Draft an input/output contract.', dependsOn: [] },

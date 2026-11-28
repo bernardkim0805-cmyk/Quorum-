@@ -1,9 +1,11 @@
 import type { OrchestrationPlan, WorkItem } from '../../types.js'
 import type { AssignmentQuiz } from '../learning/quiz.js'
-import { checkQuiz } from '../learning/quiz.js'
+import { checkQuiz } from '../learning/quiz.ts'
 import type { StudentGuardrailContext } from '../student-guardrails/contracts.js'
-import { prepareWorkItem } from './runtime.js'
+import { prepareWorkItem } from './runtime.ts'
 import type { ContextDisclosure, WorkItemContext } from './runtime.js'
+import { classifyDispatchError } from './dispatch-error.ts'
+import type { DispatchFailure } from './dispatch-error.js'
 
 export interface SessionPolicy {
   workKind: StudentGuardrailContext['workKind']
@@ -18,11 +20,20 @@ export interface DispatchMessage {
   agentId: string
   system: string
   user: string
+  signal: AbortSignal
+  attemptId: string
+  attemptNumber: number
+}
+
+export interface TokenUsage {
+  inputTokens: number | null
+  outputTokens: number | null
 }
 
 export interface AgentOutput {
   summary: string
   artifact: string
+  usage?: TokenUsage
 }
 
 export interface HostDispatchControls {
@@ -32,11 +43,16 @@ export interface HostDispatchControls {
   reviewOutput: (message: DispatchMessage, output: Readonly<AgentOutput>) => Promise<boolean>
 }
 
-export type WorkResult =
+type ItemOutcome =
   | { itemId: string; status: 'done'; output: AgentOutput }
-  | { itemId: string; status: 'blocked' | 'waiting' | 'pending' | 'withheld' }
+  | { itemId: string; status: 'blocked' | 'waiting' | 'pending' | 'withheld' | 'cancelled' }
+  | { itemId: string; status: 'failed'; error: DispatchFailure }
   | { itemId: string; status: 'guidance-only'; hint?: string }
   | { itemId: string; status: 'locked'; quiz: Omit<AssignmentQuiz, 'correctOptionId'> }
+
+export type WorkResult = ItemOutcome & { usage: TokenUsage }
+
+const unknownUsage: TokenUsage = { inputTokens: null, outputTokens: null }
 
 /** The host supplies policies and reviewed quizzes. Voice and agent output never set them. */
 export function createWorkSession(
@@ -57,6 +73,7 @@ export function createWorkSession(
   const results = new Map<string, WorkResult>()
   const passed = new Set<string>()
   const attempted = new Set<string>()
+  const cancellation = new AbortController()
   let activeRun: Promise<WorkResult[]> | undefined
 
   for (const item of items) {
@@ -71,7 +88,11 @@ export function createWorkSession(
   async function run(): Promise<WorkResult[]> {
     for (const item of items) {
       const previous = results.get(item.id)?.status
-      if (previous === 'done' || previous === 'withheld') continue
+      if (previous === 'done' || previous === 'withheld' || previous === 'failed' || previous === 'cancelled') continue
+      if (cancellation.signal.aborted) {
+        results.set(item.id, { itemId: item.id, status: 'cancelled', usage: unknownUsage })
+        continue
+      }
       const policy = policies.get(item.id)
       const dependencies = (item.dependsOn ?? []).map(id => results.get(id))
       const upstreamSummaries = dependencies.flatMap(result =>
@@ -86,7 +107,8 @@ export function createWorkSession(
         dependencies.every(dependency => dependency?.status === 'done')
           ? () => controls.approveContext?.({ requestId: plan.requestId, itemId: item.id, agentId: item.assignedAgentId }) ?? {}
           : undefined)
-      let result: WorkResult
+      let result: ItemOutcome
+      let usage = unknownUsage
       if (prepared.status === 'blocked') {
         result = { itemId: item.id, status: 'blocked' }
       } else if (dependencies.some(dependency => dependency?.status !== 'done')) {
@@ -101,23 +123,40 @@ export function createWorkSession(
           quiz: { question: quiz.question, options: quiz.options, hint: quiz.hint },
         }
       } else {
-        const message = {
+        const message: DispatchMessage = {
           requestId: plan.requestId,
           itemId: item.id,
           agentId: prepared.agentId,
           system: prepared.system,
           user: prepared.user,
+          signal: cancellation.signal,
+          attemptId: crypto.randomUUID(),
+          attemptNumber: 1,
         }
-        const raw = await dispatch({ ...message })
-        const output = Object.freeze({ summary: raw.summary, artifact: raw.artifact })
-        result = typeof output.summary === 'string' && typeof output.artifact === 'string' &&
-          await controls.reviewOutput(message, output) === true
-          ? { itemId: item.id, status: 'done', output }
-          : { itemId: item.id, status: 'withheld' }
+        try {
+          const raw = await waitForAttempt(message.signal, () => dispatch({ ...message }))
+          message.signal.throwIfAborted()
+          usage = {
+            inputTokens: tokenCount(raw?.usage?.inputTokens),
+            outputTokens: tokenCount(raw?.usage?.outputTokens),
+          }
+          if (typeof raw?.summary !== 'string' || typeof raw.artifact !== 'string') {
+            result = { itemId: item.id, status: 'failed', error: { category: 'invalid_response', retryable: false } }
+          } else {
+            const output = Object.freeze({ summary: raw.summary, artifact: raw.artifact })
+            const approved = await waitForAttempt(message.signal, () => controls.reviewOutput(message, output))
+            message.signal.throwIfAborted()
+            result = approved === true ? { itemId: item.id, status: 'done', output } : { itemId: item.id, status: 'withheld' }
+          }
+        } catch (error) {
+          result = message.signal.aborted
+            ? { itemId: item.id, status: 'cancelled' }
+            : { itemId: item.id, status: 'failed', error: classifyDispatchError(error) }
+        }
       }
-      results.set(item.id, result)
+      results.set(item.id, { ...result, usage })
     }
-    return structuredClone(items.map(item => results.get(item.id) ?? { itemId: item.id, status: 'pending' }))
+    return structuredClone(items.map(item => results.get(item.id)!))
   }
 
   return {
@@ -125,15 +164,39 @@ export function createWorkSession(
       activeRun ??= run().finally(() => { activeRun = undefined })
       return activeRun
     },
+    cancel() {
+      cancellation.abort()
+    },
     answerQuiz(itemId: string, optionId: string): boolean {
       const quiz = policies.get(itemId)?.quiz
-      if (results.get(itemId)?.status !== 'locked' || !quiz || attempted.has(itemId) ||
+      if (cancellation.signal.aborted || results.get(itemId)?.status !== 'locked' || !quiz || attempted.has(itemId) ||
           !quiz.options.some(option => option.id === optionId)) return false
       attempted.add(itemId)
       if (!checkQuiz(quiz, optionId)) return false
       passed.add(itemId)
       return true
     },
+  }
+}
+
+function tokenCount(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
+}
+
+async function waitForAttempt<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+  signal.throwIfAborted()
+  let onAbort: () => void = () => {}
+  const cancelled = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+  try {
+    return await Promise.race([cancelled, Promise.resolve().then(() => {
+      signal.throwIfAborted()
+      return work()
+    })])
+  } finally {
+    signal.removeEventListener('abort', onAbort)
   }
 }
 

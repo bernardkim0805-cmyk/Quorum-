@@ -36,8 +36,22 @@ export function applyVoicePreferences(
 ): VoicePreferenceResult {
   if (!transcript.isFinal) return { status: 'unchanged', preferences: current }
 
+  const text = transcript.text.trim()
+  const weights = [...text.matchAll(weightPattern)]
+  const categories = new Set(weights.map(match => match[2].toLowerCase() === 'quality' ? 'quality' : 'efficiency'))
+  const first = weights[0]
+  const standaloneWeight = first?.index === 0 &&
+    /^(?:of the project)?[.!?]*$/i.test(text.slice(first[0].length).trim())
+  const settingsCue = /^(?:use|set|make it)\b/i.test(text) && first &&
+    /^(?:(?:the\s+)?(?:quality|token efficiency|split|balance|weights?|preferences?)\s+)*(?:(?:to|at)\s+)?$/i.test(
+      text.slice(0, first.index).replace(/^(?:use|set|make it)\s*/i, ''),
+    )
+  if (categories.size < 2 && !standaloneWeight && !settingsCue) {
+    return { status: 'unchanged', preferences: current }
+  }
+
   let qualityPercent: number | undefined
-  for (const [, raw, category] of transcript.text.matchAll(weightPattern)) {
+  for (const [, raw, category] of weights) {
     const percent = readPercent(raw)
     if (!Number.isInteger(percent) || percent < 0 || percent > 100) {
       return { status: 'invalid', message: 'Use a whole percentage from 0 to 100.' }

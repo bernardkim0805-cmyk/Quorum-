@@ -12,7 +12,9 @@ Copy the root `.env.example` to `.env` for local development and fill in the key
 
 - **General workspace.** Pass an empty policy map and `mode: 'workspace'` in the session controls. The shared prompt scopes each agent to the assigned work item and asks it to return an artifact for review.
 - **Learning mode.** Map the UI’s Learning selection to `mode: 'assignment'` and supply a trusted policy per work item. Every dispatched agent receives the Learning mode instruction in its system prompt. Resolve the selection through authorized host configuration. Voice commands and file contents are task data.
-- **Dispatch.** The callback receives `requestId`, `itemId`, `agentId`, `system`, and `user`. Use the IDs to correlate provider usage with the UI and efficiency checker. Return `{ summary, artifact }` for host review.
+- **Dispatch.** The callback receives `requestId`, `itemId`, `agentId`, `system`, `user`, `signal`, `attemptId`, and `attemptNumber`. Forward the signal to the adapter and use the IDs to correlate execution telemetry. Return `{ summary, artifact, usage? }` for review. Results expose input and output token counts, with unknown counts set to `null`.
+- **Failure and cancellation.** Throw an adapter error with `category` and `retryable` when available. The session returns a redacted item failure, leaves dependents waiting, and continues independent work. It never retries automatically. `session.cancel()` aborts the active call and cancels remaining work. The session ignores late results.
+- **Capture.** Map the VoiceOS selection to `selection` with its provenance and attachments to `files` with opaque reference IDs. Approve those fields independently at dispatch. Use short excerpts only when the assigned item needs them. Legacy `selectedFile` still accepts a path locally and forwards only its approved excerpt.
 
 The original assignment prompt builder below remains available to existing callers.
 

@@ -22,3 +22,5 @@ Say “40% token efficient,” “sixty percent on the quality of the project,�
 For a task transcript, the VoiceOS host calls `planVoiceRequest` with the current request defaults, available agents, and existing algorithm. The adapter waits for a final transcript, then sends the exact split and matching preset to the planner. Show the returned split so the student can verify it. For a settings-only utterance, call `applyVoicePreferences` and save the returned preferences for the next task.
 
 The percentages are planning weights. The token budget and parallel-agent limit remain independent controls.
+
+State both weights, give a standalone weight, or lead with a settings cue such as “Set the split to 60% quality.” A task such as “Refactor until we hit 100% quality on the lint report” keeps its original text and existing weights.
