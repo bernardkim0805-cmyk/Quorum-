@@ -14,3 +14,7 @@ Implement `AgentRegistry` and `AgentExecutor` from `contracts.ts`.
 - Return provider-independent outputs.
 
 Do not couple this feature to a specific orchestration UI.
+
+## Agent registration
+
+`registration.ts` chooses how a newly registered agent is reached and paid for: `cli-subscription`, `cli-free`, `api-key`, or `local-model`. It detects what it can (CLI installed and signed in, API key set, local model reachable), asks the user only for the plan, runs a test request only with approval, and never switches to a paid mode without consent. Probes, prompts, and storage are injected. See [connection adapters](../../../docs/plans/connection-adapters.md#agent-registration-and-mode-selection).

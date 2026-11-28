@@ -1,0 +1,103 @@
+/**
+ * PROPOSAL — not coordinated. Do not import from feature code until agreed.
+ * See docs/plans/voiceos-capture.md and docs/plans/voiceos-findings.md.
+ */
+
+/** Where an item came from. Only `voiceos-*` sources exist today. */
+export type CaptureSource = 'voiceos-tool-args' | 'voiceos-attachment' | 'editor-adapter'
+
+export interface CaptureScope {
+  allowSelectedText: boolean
+  allowFiles: boolean
+  /** Resolved private roots; never logged or forwarded. */
+  allowedRoots: string[]
+  maxFileBytes: number
+  maxSelectionChars: number
+}
+
+/** Raw inputs from a confirmed `quorum_submit_task` call, before validation. */
+export interface VoiceOSSubmitArgs {
+  instruction: string
+  selected_text?: string
+  /** Host-substituted absolute paths; unresolved `attached_file_N` strings are rejected. */
+  attachments?: string[]
+  preference?: string
+}
+
+export interface CaptureRequest {
+  captureId: string
+  requestId: string
+  trigger: 'voiceos-tool-call' | 'user-action'
+  scope: CaptureScope
+}
+
+/** From VoiceOS hook payloads only; ordinary tool calls do not carry it. */
+export interface FrontmostApp {
+  bundleId?: string
+  name?: string
+}
+
+export interface SelectionItem {
+  kind: 'selection'
+  source: CaptureSource
+  /** Content: stays local, excluded from logs and telemetry. */
+  text: string
+  charCount: number
+  /** `agent-supplied`: the VoiceOS model copied it into an argument; fidelity unverified. */
+  provenance: 'agent-supplied' | 'adapter-read'
+}
+
+export interface FileReferenceItem {
+  kind: 'file'
+  /** Opaque ID; the private path is resolved by the capture service and never crosses this boundary. */
+  refId: string
+  source: CaptureSource
+  mimeType: string
+  byteCount: number
+  sha256: string
+}
+
+export type CaptureItem = SelectionItem | FileReferenceItem
+
+export type CaptureErrorCode =
+  | 'capture_disabled'
+  | 'permission_denied'
+  | 'not_available'
+  | 'unresolved_reference'
+  | 'outside_allowed_roots'
+  | 'excluded_path'
+  | 'too_large'
+  | 'unsupported_type'
+  | 'cancelled'
+  | 'timeout'
+  | 'internal'
+
+export interface CaptureError {
+  code: CaptureErrorCode
+  /** Fixed template; never contains content, paths, or file names. */
+  message: string
+  /** Index of the offending input, when applicable. */
+  inputIndex?: number
+}
+
+export interface CaptureResult {
+  captureId: string
+  status: 'complete' | 'partial' | 'failed' | 'cancelled'
+  items: CaptureItem[]
+  rejected: CaptureError[]
+  capturedAt: string
+}
+
+export interface CaptureService {
+  capture(request: CaptureRequest, args: VoiceOSSubmitArgs, signal: AbortSignal): Promise<CaptureResult>
+  /** Deletes Quorum-held copies; idempotent. */
+  release(captureId: string): Promise<void>
+}
+
+/**
+ * Interim side channel (decision D2) until `UserRequest` gains an agreed
+ * attachment field. Keyed by the existing `UserRequest.id`.
+ */
+export interface RequestContextProvider {
+  getContext(requestId: string): Promise<{ captureId: string; items: CaptureItem[] } | undefined>
+}

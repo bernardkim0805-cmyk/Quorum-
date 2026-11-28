@@ -1,45 +1,94 @@
-# VoiceOS API and MCP capture plan
+# VoiceOS capture plan
 
-Status: proposed; no provider capabilities have been verified. "VoiceOS" must be resolved to the exact product, documentation, API version, and MCP server before choosing SDKs or tool names.
+Status: proposal. The route and capability limits come from the static [VoiceOS findings](voiceos-findings.md); runtime behavior is confirmed in milestone C1. No integration, bridge, or capture service is implemented.
 
 ## Goal and ownership
 
-Let a voice command capture approved cursor/editor context or selected files and attach that context to an orchestration request. Use the VoiceOS API for the capabilities it actually provides and its MCP server for verified tools. This plan does not assume that transcription, cursor location, editor selection, filesystem access, or screenshots are available through either interface.
+Let a voice command to VoiceOS start a Quorum task, carrying approved context: the user's selected text and the files the user attached. Quorum then maps that into the external orchestration boundary. This package owns the VoiceOS integration, the bridge, and the capture service. It does not own planning, assignment, or work division; it consumes `OrchestrationAlgorithm.createPlan`.
 
-Keep transcription adapters beside `VoiceOSConnection`. Introduce a separate capture boundary for cursor and file context; `CameraInputConnection` represents camera frames and does not describe editor/file capture. The integration layer maps finalized voice input and approved capture references into the external algorithm's request boundary.
+Corrected direction: VoiceOS starts and calls Quorum's integration. Quorum does not call a VoiceOS API or MCP server.
 
-## Discovery decisions
+## Architecture
 
-- Identify whether "cursor" means pointer position, selected text/caret in an editor, or the Cursor editor application. Begin with a user-triggered selection/file capture; defer continuous recording.
-- Record the exact API authentication, endpoints, rate limits, and MCP transport/tool descriptions in ignored `.local/voiceos/` files.
-- Determine which source supplies active document, selection range, cursor coordinates, file bytes, MIME type, and timestamps. If unavailable from VoiceOS/MCP, plan an editor/OS adapter explicitly.
-- Confirm microphone, editor, accessibility, screen capture, and filesystem permissions only for the chosen capabilities.
-- Agree how capture references reach orchestration: `UserRequest` currently has text and source, but no attachment field. Do not silently put file contents in `text` or change shared exports without coordination.
+```
+User speech ──▶ VoiceOS host (ASR, agent, its own context capture → VoiceOS backend)
+                  │  MCP over stdio: tools/call, notifications/cancelled
+                  ▼
+        Quorum VoiceOS integration           voiceos.integration.json + server (bridge)
+                  │  local IPC (decision D3)
+                  ▼
+        Quorum capture service  ──▶  integration layer  ──▶  OrchestrationAlgorithm.createPlan (external)
+          (validate, bound, stage)        │
+                                          └──▶ executors / connection adapters ──▶ telemetry sink
+```
 
-## Proposed data boundary (to agree, not implemented)
+- **Integration:** a `local-mcp` manifest plus a small MCP server. During development it lives in ignored `.local/voiceos/integration/`. A tracked source copy waits until the package and dependency changes are coordinated.
+- **Bridge:** translates tool calls into capture requests and task commands, and maps results back to MCP results with a short glance card.
+- **Capture service:** turns tool arguments into validated `CaptureItem`s ([proposal types](../../src/proposals/capture.ts)).
+- **Integration layer:** builds the `UserRequest` (`source: 'voice'`) and attaches capture references through the mechanism agreed in decision D2.
 
-| Record | Proposed fields |
-|---|---|
-| Capture request | request ID, requested source, explicit scope, allowed workspace roots |
-| Capture context | capture ID, timestamp, source application, source kind, optional pointer coordinates or selection range |
-| File reference | opaque local ID, MIME type, byte count, optional content hash; private local path resolved by capture adapter |
-| Capture result | context, approved references, availability/error state, cancellation state |
+## Proposed VoiceOS tools
 
-Preserve the distinction between metadata and actual content. Raw paths, selected text, audio, file contents, and screenshots stay in `.local/data/captures/` if persistence is explicitly enabled. Storage is off by default in the environment template.
+| Tool | Kind | Arguments | Notes |
+|---|---|---|---|
+| `quorum_submit_task` | Acting (confirmation card) and `execution.mode: "background"` | `instruction` (required); `selected_text` (optional, the exact selected text, only when the request refers to it); `attachments` (optional `attached_file_N` references); `preference` (optional) | The description routes only on an explicit "Quorum" mention. Returns a task ID plus a glance card. |
+| `quorum_task_status` | Read-only | `task_id` | Must not declare a confirmation card |
+| `quorum_cancel_task` | Acting (small confirmation) | `task_id` | Requests cancellation through the orchestration boundary (decision D4) |
+
+Hooks are not needed for the MVP. The `transcript` permission exposes every utterance to the integration, so request it only if C1 shows that agent-supplied arguments are unusable.
+
+## Capture rules
+
+- Capture happens only inside a `quorum_submit_task` call that the user confirmed. Nothing is captured at startup or from hooks.
+- **Selected text:** bounded by `QUORUM_CAPTURE_MAX_SELECTION_CHARS` and recorded with provenance `agent-supplied`. An empty or whitespace-only value counts as absent.
+- **Attachments:** accept only paths inside VoiceOS's staging folder for this call (verified with `realpath`) or inside `QUORUM_CAPTURE_ALLOWED_ROOTS`. Reject symlink escapes, excluded names (`.env*`, `*.pem`, `*.key`, `.ssh/`, `.local/`, `credentials/`), files over `QUORUM_CAPTURE_MAX_FILE_BYTES`, directories, and unsupported types. Sniff the MIME type from content, because VoiceOS passes no type. Hash with SHA-256.
+- **Storage:** content stays in memory by default. Persist under `.local/data/captures/<captureId>/` only when `QUORUM_CAPTURE_STORE_CONTENT=true`. `release(captureId)` deletes Quorum's copies. VoiceOS cleans up its own staging copies.
+- **Logs and telemetry** contain capture IDs, counts, sizes, and error codes only: never text, paths, or file names.
+
+## Cancellation and errors
+
+- MCP `notifications/cancelled` for an in-flight `tools/call` aborts the capture or submit through an `AbortSignal`.
+- After submission, cancellation goes through `quorum_cancel_task` and the orchestration cancel path (decision D4). The bridge never kills work it does not own.
+- Results follow the VoiceOS rule: throw or return `isError` with a short, actionable message, and never claim success. If the outcome is unknown (a timeout after submission), report "unknown" and do not resubmit automatically.
+- Partial capture (some attachments rejected) still submits only if the user confirmed partial context. Otherwise it fails with the list of rejected items.
+
+## Context brief
+
+VoiceOS interprets the spoken command. Quorum takes the command as VoiceOS understood it, plus the approved capture items, and builds one **request context brief** that every agent called for the request receives. The brief aims to be as small as possible without losing accuracy:
+
+- It contains the instruction, the selected text when it was supplied, and a short index of attached files (reference ID, type, size, hash). It does not include full file contents.
+- Agents fetch file contents by reference only when their work item needs them, instead of every agent receiving every file.
+- It is built once per request and shared, so the context isn't re-sent separately for each agent.
+
+How the brief is cut down per work item is a token-efficiency decision for the orchestration owner. This package produces the brief and serves file contents on demand.
+
+## Decisions
+
+| ID | Decision | Status |
+|---|---|---|
+| D1 | Is cursor, screen, or editor-document context required? VoiceOS cannot supply it. | **Decided:** not for now. Use the command as VoiceOS understood it, selected text, and attached files. Add an editor adapter later only if needed. |
+| D2 | How do capture references reach orchestration? `UserRequest` has no attachment field. | Propose an optional `attachments` field of opaque references to the algorithm owner. Until agreed, use a side channel keyed by `UserRequest.id` (`RequestContextProvider`). Never put file contents in `text`. |
+| D3 | Bridge process model | **Decided:** Quorum runs as its own app. The process VoiceOS starts only relays messages over a Unix socket in `.local/run/`, authenticated with a per-install token. Tasks keep running whether or not VoiceOS is running. |
+| D4 | Task cancellation and status | Neither `OrchestrationAlgorithm` nor `AgentExecutor` exposes cancellation, status, or run IDs. Requires an execution-layer contract from the orchestration owner. |
+| D5 | Tracked integration source and dependencies | **Decided:** add `@modelcontextprotocol/sdk` and `zod` on `bernard/claude` when implementation starts, and tell Codex beforehand so `package.json` and the lockfile aren't edited on both branches at once. Bun or Node is still open. |
 
 ## Milestones
 
-1. **Capability map:** document confirmed API/MCP operations locally and choose the initial cursor meaning and target platform.
-2. **Contract proposal:** specify start/capture/cancel/dispose behavior, event subscription cleanup, result/error types, and request attachment handling. Coordinate shared changes.
-3. **Adapters:** implement VoiceOS API and MCP adapters using private connection configuration; select the required editor/OS bridge if needed.
-4. **Capture flow:** final voice command → explicit capture scope → approved context → request integration. Handle missing selection, inaccessible files, cancellation, and expired credentials.
-5. **Integration verification:** use a temporary workspace and a deliberately selected file; verify that only the selected context reaches the consuming boundary.
+1. **C1 — live probe:** install a throwaway probe integration from `.local/voiceos/probe/` that records argument *shapes* only (types, lengths, reference counts), never content. Verify: `clientInfo.version` and capabilities; whether the agent fills `selected_text`, and how faithfully on synthetic selections; the attach gesture and the `attached_file_N` substitution; whether pasted screenshots become attachments; delivery of `notifications/cancelled`; background-mode timing. Update the findings doc from **Static** or **Assumption** to verified.
+2. **C2 — contract agreement:** agree D2/D4 with the orchestration owner and the telemetry boundary with Codex. Move the agreed types out of `src/proposals/`.
+3. **C3 — bridge:** manifest, three tools, confirmation cards, glance cards, host-version gating. Use a stub backend.
+4. **C4 — capture service:** validation, bounds, staging, release, redaction. Test with synthetic files in a temporary workspace.
+5. **C5 — integration:** bridge → capture → `UserRequest` → `createPlan`, with cancellation and status through the agreed execution contract.
+6. **C6 — hardening:** behavior when VoiceOS restarts mid-task, host-version downgrades, intent collisions with VoiceOS's Claude Code integration, and a user-facing privacy note.
 
-## Future acceptance checks
+## Acceptance checks
 
-- No capture occurs on startup; a finalized command or explicit user action initiates it.
-- File access resolves symlinks and enforces allowed roots and byte limits; excluded secret files and files outside scope are rejected.
-- Permission denial, empty selection, binary content, disconnected MCP, timeout, and cancellation produce actionable errors.
-- Duplicate partial transcripts do not trigger repeated capture; disconnect/unsubscribe releases resources.
-- Logs exclude file contents, tokens, and private provider details; saved content follows an explicit retention/deletion policy.
-- No orchestration or work division logic is implemented by this package.
+- With `QUORUM_CAPTURE_ENABLED=false` the tools respond with a clear "capture disabled" error and read nothing.
+- Nothing is read before the user confirms `quorum_submit_task`. Read-only tools never trigger capture.
+- An attachment whose real path is outside VoiceOS staging and the allowed roots, is a symlink escape, matches an excluded name, exceeds the byte limit, or is a directory is rejected with a specific error code.
+- Selected text over the limit is rejected or explicitly truncated (as agreed) and always labeled `agent-supplied`.
+- Cancelling during capture leaves no Quorum copies behind; `release` is idempotent.
+- When the host lacks attachment substitution, unresolved `attached_file_N` strings fail clearly instead of being treated as paths.
+- Logs, telemetry, and errors contain no selected text, file names, paths, or credentials (checked with synthetic canary strings).
+- Requests that don't mention Quorum don't route to Quorum tools in the C1 probe utterance set.
+- This package contains no planning, assignment, or work-division logic.
