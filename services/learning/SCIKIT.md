@@ -87,3 +87,7 @@ The first pricing schema assumes one input and one output rate. Cache-specific r
 - Retraining is explicit batch training. Random forests here do not update per event; the EMA continues immediate learning independently. Latency/reliability prediction and automated scheduling changes remain separate work.
 
 The [function walkthrough](WALKTHROUGH.md) explains these functions with Python/Racket parallels.
+
+## Deliberately bad router test
+
+The [worst-case experiment](WORST_CASE.md) compares a three-copy highest-rate placeholder against deduplication-only, price-only, and ML-assisted policies on separate synthetic task groups. It exposes both simulated savings and checker PASS losses; it does not activate a model or claim real-world routing improvement.

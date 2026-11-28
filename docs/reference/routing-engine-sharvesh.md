@@ -6,6 +6,8 @@ Implementation progress: the first [Python quality-table learner](../../services
 
 The subsequently approved [scikit-learn extension](../../services/learning/SCIKIT.md) also implements offline task-specific PASS/FAIL and usage predictions. Its artifacts are advisory; a classifier probability does not automatically replace the router's 1–5 quality table or bar mechanism.
 
+Implementation review update: the [engine/ML alignment review](../reviews/engine-ml-alignment.md) inspects actual `engine/` source at `bernard/claude` commit `98f567e`. That implementation uses eligible-candidate log-cost normalization, which differs from the fixed-baseline linear formula in the original supplied explanation below. Treat the saved explanation as historical architecture; use the review and current engine source for integration. That audit predates engine fixes at `f05a593`, which added attributed observations and a Python command bridge. Host transport/live score loading and fractional-score semantics still require integration and agreement.
+
 The verbatim source is preserved locally at `.local/references/sharvesh-routing-engine-original.txt` (ignored by Git). This tracked reference records architecture and integration decisions without copying provider configuration or a live model/price registry.
 
 ## Routing pipeline

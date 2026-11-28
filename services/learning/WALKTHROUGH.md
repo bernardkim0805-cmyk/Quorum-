@@ -180,3 +180,32 @@ The result labels synthetic models `smoke_only` and real models `offline_candida
 | `test_model_integrity_check_precedes_deserialization` | Corrupted state fails before model loading | file-copy/hash test / serialized-file integrity check |
 | `test_failed_or_unknown_operations_and_missing_usage_are_counted_not_zero_filled` | Preserve operational exclusions and measurement coverage | count assertions / `for/sum` assertions |
 | `test_real_cli_demo_train_and_prediction_and_error_redaction` | Exercise the full local process interface and reject a canary without echoing it | subprocess JSON checks / subprocess-port tests |
+
+## Deliberately bad router: worst_case.py
+
+- **`prediction_request`:** pairs a candidate's pre-dispatch features with the invented rate table. Python: construct and validate a dictionary; Racket: construct a contracted request hash. No future outcome fields are copied into the request.
+- **`observed_cost`:** reads complete simulated usage after selection and applies the input/output rates. Missing usage is an error, not zero. Python: multiply/add/divide; Racket: `(/ (+ (* tokens-in rate-in) (* tokens-out rate-out)) 1000000)`.
+- **`preference_utility`:** validates the sandbox objective and computes weighted cost savings plus binary adequacy. Python: `wc * (1 - cost / baseline) + (1 - wc) * adequacy`; Racket: `(+ (* wc (- 1 (/ cost baseline))) (* (- 1 wc) adequacy))`. This is a toy evaluation objective, not a 1–5 quality conversion.
+- **`worst_case_choice`:** intentionally ignores preferences and selects the highest output-rate model, scheduling three redundant copies. Python: `max(candidates, key=rate)`; Racket: `(argmax rate candidates)`, with an explicit copies field of three. It does not inspect future usage or verdicts.
+- **`assisted_choice`:** obtains predictions for all candidates, returns a fallback when coverage is missing, otherwise picks the best predicted preference utility and schedules one copy. Python: a predicted-score `max`; Racket pseudocode: `(argmax predicted-utility candidates)`. Removing copies is an explicit intervention; candidate ranking uses the real predictor but synthetic data.
+- **`evaluate_choice`:** after a decision, uses its separate simulator usage and checker verdict to calculate cost and observed utility. Python: apply a selected policy to the outcome table; Racket pseudocode: look up the chosen candidate and evaluate its receipt. This separation is tested by changing outcomes without changing the selection.
+- **`trace_findings`:** flags redundant dispatch and excess cost under this fixture's known one-step/no-retry contract. Python: a guarded list; Racket: `(if redundant? findings '())`. It is a deterministic rule, not ML diagnosis.
+- **`summarize`:** aggregates calls, monetary cost, PASS count/rate, mean utility, and model-selection counts. Python: sums and `Counter`; Racket: `for/sum` and a frequency hash. Task-level PASS is counted once even for three identical copies.
+- **`ema_stress_checks`:** seeds the real learner, submits a FAIL, replays it, and submits an unknown-outcome operational event; it reads the final score and closes the database. Python: calls inside `try/finally`; Racket: `dynamic-wind` around the same state transitions. The report records observations instead of assuming the checks passed.
+- **`run_benchmark`:** creates disjoint training/external-evaluation groups; trains a synthetic artifact; groups candidate records into task decisions; compares the wasteful, deduplicated, price-only, and ML-assisted policies under five profiles; records actual simulated utility and regret; probes fallback/EMA behavior; writes private JSON and Markdown reports. Python: grouped lists, loops, and dictionaries; Racket: `group-by`, `for/list`, and hashes. Oracle outcomes are read only during evaluation. Savings versus both simple controls keep explicit rule repairs distinguishable from ML contributions.
+- **`main`:** parses output/group-count arguments, invokes the benchmark, and returns fixed error codes for invalid limits, existing output, or file failures. Python: argparse plus exception handling; Racket: `command-line` plus `with-handlers`. It makes no API calls and does not overwrite prior results.
+
+The constants specify invented model rates and fixed preference profiles; the module guard starts the experiment only when invoked as a program.
+
+## Worst-case tests: each function
+
+| Function | Purpose | Python / Racket parallel |
+|---|---|---|
+| `setUpClass` | Run one temporary experiment for the suite | class fixture / suite setup |
+| `tearDownClass` | Remove temporary outputs | cleanup / `dynamic-wind` cleanup |
+| `test_bad_router_repeats_three_times_and_rules_isolate_that_saving` | Verify exact call/cost multiplication and separately attributed rule findings | arithmetic assertions / RackUnit equality checks |
+| `test_external_evaluation_is_separate_and_results_stay_synthetic` | Verify distinct groups, zero actual API calls, advisory flags, and permissions | set intersections / `set-intersect` and file-mode checks |
+| `test_profiles_change_choices_and_observed_quality_is_not_hidden` | Verify preference-sensitive behavior and visible PASS losses without requiring universal ML improvement | comparison assertions / ordered RackUnit checks |
+| `test_selection_cannot_read_simulated_future_outcomes` | Alter future usage/verdicts and confirm unchanged predictions/selections | immutable record rebuilding / copied hashes with changed outcome fields |
+| `test_ema_and_fallback_probes_exercise_real_learner` | Verify the observed score, duplicate count, unknown-write handling, and fallback | result assertions / hash-field checks |
+| `test_utility_handles_weight_extremes_without_quality_score_conversion` | Verify objective endpoints, floating-point arithmetic, and invalid limits | approximate equality / RackUnit approximate numeric checks |

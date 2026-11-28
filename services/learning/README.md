@@ -4,6 +4,8 @@ This first implementation calibrates the existing router's `quality[model][stepT
 
 The [scikit-learn extension](SCIKIT.md) now trains task-specific PASS/FAIL and input/output-token predictors with grouped held-out evaluation. It runs alongside the EMA updater; every saved model remains an offline candidate, and synthetic models are labeled smoke-only.
 
+The [deliberately wasteful router experiment](WORST_CASE.md) exercises the learner against a bad simulated policy, with separate deterministic-rule and price-only controls. It reports preference-sensitive costs and supplied checker outcomes rather than assuming every cheaper result is better.
+
 ## Library choices
 
 - **Pydantic 2:** strict feedback schemas, finite 1–5 scores, explicit signal types, and rejection of unknown fields. It prevents malformed metadata from silently changing quality estimates. See [strict validation](https://docs.pydantic.dev/latest/concepts/strict_mode/).
@@ -59,7 +61,7 @@ Scores remain in 1–5 and expose `sampleCount` and a per-cell `scoreVersion`. A
 
 ## Limits and next integration
 
-- The router-to-Python adapter is not implemented. Map `onStepDone` to these structured commands and pass real run/attempt and assessment-source IDs. Do not parse PASS/FAIL from arbitrary strings as trusted feedback.
+- The engine now supplies `createLearningObserver(writeCommand)` to translate attributed, versioned check events into this command shape. The host still needs to seed explicit keys, supply the Python transport, and handle delivery/coverage. A frozen `StepReport` alone cannot supply the missing attempt metadata; do not parse arbitrary strings as trusted feedback. See the engine README on `main` for its current interface.
 - Run-level judge scores cannot be attributed to a single step automatically; `run_score` is deliberately unsupported. No answer correctness evaluator is implemented here.
 - The source maps PASS to 4. Consequently a PASS lowers an existing score above 4 under the supplied rule. This behavior is preserved for review, not described as a universally improving update.
 - Operational errors are journaled separately; a reliability/speed estimator and a cost receipt are not implemented by this quality updater.

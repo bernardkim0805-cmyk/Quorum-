@@ -9,8 +9,10 @@ The Python learner runs locally. The complete orchestration application is not a
 | What you need | Read |
 |---|---|
 | Existing routing algorithm and learning hooks | [Sharvesh routing reference](docs/reference/routing-engine-sharvesh.md) |
+| Compatibility with the implemented `engine/` code | [Engine/ML alignment review](docs/reviews/engine-ml-alignment.md) |
 | Python environment, EMA learner, and feedback protocol | [Learning README](services/learning/README.md) |
 | Scikit-learn training, predictions, and limitations | [Scikit-learn guide](services/learning/SCIKIT.md) |
+| Deliberately bad placeholder and measured synthetic comparison | [Worst-case experiment](services/learning/WORST_CASE.md) |
 | Exact proposed telemetry names, IDs, and failure categories | [Telemetry contract](docs/plans/efficiency-telemetry.md) |
 | Response to Claude's adapter questions | [Claude handoff](docs/plans/claude-telemetry-handoff.md) |
 | Work-type coverage and storage estimates | [120-family dataset catalog](docs/plans/dataset-catalog.md) |
@@ -66,7 +68,7 @@ npm run build
 .venv/bin/python -m unittest discover -s services/learning/tests -v
 ```
 
-The current Python suite contains **20 tests** covering persistence, duplicate/conflicting feedback, concurrent writers, validation, model-version isolation, grouped splitting, missing data, fallback, artifact integrity, pricing, and both CLI workflows.
+The current Python suite contains **26 tests** covering persistence, duplicate/conflicting feedback, concurrent writers, validation, model-version isolation, grouped splitting, missing data, fallback, artifact integrity, pricing, CLI workflows, and the deliberately wasteful router experiment.
 
 There is no npm `test` script on this branch yet. Claude added one with Node types on `bernard/claude`; integrate it together with his tests and dependency changes.
 
