@@ -140,34 +140,30 @@ test('local adapter rejects nonvision and cloud-backed model metadata before ima
   }
 })
 
-test('browser timers and upload send no frames before observation is authorized; one Analyze click sends once', async () => {
-  const source = readFileSync(new URL('../dev/camera/app.mjs', import.meta.url), 'utf8').replace(/^import .*\n/gm, '')
-  const elements = new Map(), timers = [], requests = []
-  function element(id) {
-    if (!elements.has(id)) elements.set(id, {value:id === 'goal' ? 'Check project' : '',checked:id !== 'observeConsent',files:[{size:10}],hidden:false,srcObject:null,children:[],prepend(node){this.children.unshift(node)},append(...nodes){this.children.push(...nodes)},querySelector:()=>({disabled:false}),removeAttribute(){},getContext:()=>({drawImage(){}}),toDataURL:()=>input().frames[0].data})
-    return elements.get(id)
-  }
-  const context = vm.createContext({console,performance,URL,createOutputGate,toVoiceOSResult,CustomEvent:class{},window:{dispatchEvent(){},addEventListener(){}},document:{baseURI:"http://camera.test/",getElementById:element,addEventListener(){},createElement:()=>element('canvas')},createObservationLoop:options=>createObservationLoop({...options,schedule:fn=>timers.push(fn),cancelSchedule(){}}),createImageBitmap:async()=>({width:64,height:64,close(){}}),setInterval:fn=>timers.push(fn),createGestureGate:()=>()=>{},createBrowserCamera:()=>({async start(){element('preview').srcObject={}},stop(){element('preview').srcObject=null},async capture(){return {timestamp:new Date().toISOString(),previewUrl:input().frames[0].data}}}),fetch:async(path,options)=>{
-    path=new URL(path).pathname
-    if(path === '/config') return {json:async()=>({configured:true,csrf:'test',limits:LIMITS})}
-    const data=JSON.parse(options.body);requests.push({path,data})
-    return {ok:true,json:async()=>path === '/session'?{id:'test-session'}:path === '/analyze'?{occurredAt:new Date().toISOString(),observations:'Visible object',uncertainty:'Uncertain',metrics:{calls:1,sessionUsd:0,totalUsd:0,costUsd:null,costProvenance:'local',latencyMs:1,framesSent:1,evidenceWindowMs:0}}:{stopped:true}}
+test('camera mode auto-starts locally, analyzes only an explicit question, and pause/end control the tracks',async()=>{
+  const source=readFileSync(new URL('../dev/camera/app.mjs',import.meta.url),'utf8').replace(/^import .*\n/gm,'')
+  const elements=new Map(),timers=[],listeners=new Map(),requests=[],events=[];let time=0
+  const track={enabled:true,stopped:false},parent={postMessage:e=>events.push(e)}
+  function element(id){if(!elements.has(id))elements.set(id,{textContent:'',hidden:false,disabled:false,dataset:{},style:{},videoWidth:640,currentTime:0,async play(){this.paused=false},pause(){this.paused=true}});return elements.get(id)}
+  const context=vm.createContext({console,URL,performance:{now:()=>time},CustomEvent:class{},createOutputGate,toVoiceOSResult,document:{baseURI:'http://camera.test/',body:{dataset:{}},getElementById:element,querySelector:()=>element('orbit'),addEventListener:(name,fn)=>listeners.set(name,fn)},window:{parent,location:{origin:'http://camera.test'},dispatchEvent(){},addEventListener:(name,fn)=>listeners.set(name,fn)},setInterval:fn=>{timers.push(fn);return fn},createObservationLoop:options=>createObservationLoop({...options,now:()=>time,schedule:fn=>{timers.push(fn);return fn},cancelSchedule:fn=>{const index=timers.indexOf(fn);if(index>=0)timers.splice(index,1)}}),createGestureGate:()=>()=>{},createBrowserCamera:()=>({async start(){element('preview').srcObject={getVideoTracks:()=>[track]}},stop(){track.stopped=true;element('preview').srcObject=null},async capture(){return {timestamp:new Date(time).toISOString(),previewUrl:input().frames[0].data}}}),fetch:async(path,options)=>{
+    const route=new URL(path).pathname
+    if(route==='/config')return {json:async()=>({configured:true,csrf:'test',limits:LIMITS,usage:{totalUsd:0}})}
+    const data=JSON.parse(options.body);requests.push({route,data})
+    return {ok:true,json:async()=>route==='/session'?{id:'session'}:route==='/question'?{questionId:'q'}:route==='/analyze'?{questionId:'q',occurredAt:new Date(time).toISOString(),presentation:presentation('Short answer','answer'),observations:'Short answer',metrics:{calls:1,totalUsd:.001,sessionUsd:.001}}:{stopped:true}}
   }})
   await vm.runInContext('(async()=>{'+source+'})()',context)
-  element('observeConsent').checked=true
-  await element('open').onclick()
-  for(let i=0;i<20;i++) for(const timer of timers) await timer()
-  assert.equal(requests.filter(r=>r.path==='/analyze').length,0)
-  await element('upload').onchange()
-  assert.equal(requests.filter(r=>r.path==='/analyze').length,0)
-  await element('analyze').onclick()
-  assert.equal(requests.filter(r=>r.path==='/analyze').length,1)
-  assert.equal(requests.find(r=>r.path==='/analyze').data.frames.length,1)
-  assert.equal(element('still').hidden,true)
-  for(let i=0;i<20;i++) for(const timer of timers) await timer()
-  assert.equal(requests.filter(r=>r.path==='/analyze').length,1)
+  assert.ok(element('preview').srcObject,'opening Camera mode starts the camera without another app prompt')
+  for(let i=0;i<40;i++){time+=500;for(const timer of [...timers])await timer()}
+  assert.equal(requests.length,0,'watching alone must not create an AI session or send frames')
+  listeners.get('message')({origin:'http://camera.test',source:parent,data:{type:'quorum-camera-command',action:'ask',text:'What happened?'}})
+  await new Promise(setImmediate)
+  const analyses=requests.filter(r=>r.route==='/analyze');assert.equal(analyses.length,1);assert.ok(analyses[0].data.frames.length>2&&analyses[0].data.frames.length<=12)
+  for(let i=0;i<20;i++){time+=500;for(const timer of [...timers])await timer()}
+  assert.equal(requests.filter(r=>r.route==='/analyze').length,1)
+  await element('pause').onclick();assert.equal(track.enabled,false);assert.equal(element('preview').paused,true);assert.equal(element('pause').ariaLabel,'Resume camera')
+  await element('pause').onclick();assert.equal(track.enabled,true);assert.equal(element('preview').paused,false)
+  await element('end').onclick();assert.equal(track.stopped,true);assert.equal(element('preview').srcObject,null);assert.ok(events.some(e=>e.name==='quorum:ended'))
 })
-
 test('frame window bounds age, count and bytes, and selects ordered frames including endpoints',()=>{
   const window=createFrameWindow({maxFrames:60,maxBytes:100000,windowMs:30000})
   for(let i=0;i<120;i++) window.add({timestamp:new Date(i*500).toISOString(),data:'frame'+i},i*500)
@@ -275,5 +271,6 @@ test('document handoff needs an explicit question and VoiceOS projection omits f
   const projected=toVoiceOSResult(result);assert.equal(projected.destination,'quorum_workspace');assert.equal(projected.requestId,q.questionId)
   assert.ok(!JSON.stringify(projected).includes('private working memory'));assert.equal(projected.frames,undefined)
 })
+
 
 

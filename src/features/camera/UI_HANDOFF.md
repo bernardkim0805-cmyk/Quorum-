@@ -1,47 +1,31 @@
 # Camera mode handoff — Kenneth / Bernard
 
-## Current owner decision
+Quorum's existing frontend is preserved. The only normal-view addition is the Camera mode entry point. The camera opens as a separate video surface and returns to the same view when ended. All work remains on Camera.hybrid and its isolated testing worktree, not main.
 
-Camera mode is a separate view in Quorum's current frontend. Camera on means local observation; **answers happen only after user input**, not on timers. Root README's two-frame/timeline policy still needs team reconciliation before merge. Work is on Camera.hybrid; main and the published Mac installer are unchanged.
+## Latest requested UX
 
-## Layout and controls
+Opening Camera mode starts the local camera immediately. No app setup form, checkbox gate, default chat/sidebar, uploads, API settings or second start action. Browser/OS camera and microphone permission prompts remain mandatory and cannot be bypassed. The user explicitly opens this mode for local observation, then asks a question to authorize the configured vision request. Server consent/Workspace checks remain enabled.
 
-Large camera stage with overlay captions; one bottom call bar; Conversation/Workspace side-panel tabs. Match Quorum's existing colors, type and rounded surfaces.
+The floating bar contains exactly three icon buttons:
 
-| Control | Meaning |
+| Button | Behavior |
 |---|---|
-| Open camera | After temporary-memory consent, starts browser preview, local gesture detection and local rolling samples. No paid call. |
-| Type + Send | One explicit visual analysis using up to 12 current/retained frames and the question. Same rate and budget controls. |
-| Microphone | First-use browser speech disclosure/permission. One utterance becomes an explicit question. No continuous listening, no transcription API key. Browser speech may process audio online. |
-| Pause / Resume | One toggle. Pause suspends local analysis sampling and aborts inference; preview/gestures stay local and live. Retained samples expire within their original 30-second window. Resume preserves original deadline, quota and budget. |
-| CC | Toggle overlay captions; keep conversation history. |
-| Audio | Toggle short local-device-voice read-aloud. Never silently use cloud TTS. |
-| Clear output | Clear conversation/captions; preserve bounded working memory and all spending counters. Suppress pre-clear in-flight visible output. |
-| End session / Close | Release webcam, abort microphone and inference, discard images and working context. Already-sent data cannot be recalled. |
-| Workspace → Prepare plan | Explicitly submit the reviewed brief through the existing backend. Close camera mode, show Quorum's normal plan approval, then execute only after approval. |
+| Pause / Resume | One toggle. Freeze playback and disable video track, suspend local frame capture and cancel pending inference. Resume the same session/deadline/quota. |
+| Microphone | Start/stop a single browser-recognized utterance. Submit recognized words as the explicit question. No additional app confirmation. Browser speech may process audio online. If unsupported, reveal a compact typed field. |
+| End | Stop/release video and microphone, cancel inference, discard the local window, and return to unchanged Quorum. |
 
-An inactive/paused camera does not trigger API work. No background timers send frames. Hiding/closing the tab, withdrawing consent, capture/provider failure, expiry or a limit clears observation. Open palm cancels; thumbs-up is metadata only and never spending/quiz approval. Ask while paused can use remaining frozen evidence until it expires. Typed input remains available if speech recognition is unsupported. First-use disclosure carries microphone details; do not clutter the conversation with setup paragraphs. Show a minimal allowance bar, with optional diagnostics separately.
+A labeled Session allowance indicator sits in the upper-right video area; no costs/call counts/technical text in the view. Captions float above the call bar. Smooth entrance, loading, listening pulse, caption and button feedback match Quorum's rounded surfaces and restrained colors. Respect reduced-motion preferences. Enter opens an optional compact question field; Escape ends; Ctrl+Backspace clears captions. Do not show a sidebar until the user explicitly requests a longer output.
 
-## Output and policy
+The long-output review panel appears only for an explicit document/lesson request. Review its brief, add essential source facts, then choose Review plan in Quorum. Reuse the existing backend plan approval and Markdown result. No observations launch agents automatically. A brief is not a completed document; camera sampling cannot guarantee all pages were captured.
 
-Only concise useful timestamped answers, relevant uncertainty and requested artifact briefs. No raw frames, internal memory or repeated narration in captions/chat. Ordinary explanations and lessons are allowed; ask for missing inputs only when necessary. Apply host/course rules to assessed submissions. Never infer identity/emotion/attention, grade, answer protected quizzes or unlock assessed work. Learning camera context remains blocked.
+## Behavior and boundaries
 
-A brief is not a completed essay/lesson. Add complete readable notes/source text for larger deliverables. Sampled camera memory cannot guarantee every page was captured. No camera update auto-launches agents. The existing workspace planner, approval, engine, review and Markdown result flow remain their owners' implementations.
+Only local capture/gesture detection runs continuously. No timer invokes a provider. Each explicit question selects at most twelve chronological images from the bounded local window. No identity, emotion, attention, grading, protected-quiz answering or assessed unlocks. Learning camera context remains blocked. Ordinary explanations and lessons are permitted without unrelated policy questions.
 
-## Source and integration
+CameraInputConnection and browser.ts acquisition stay unchanged. Same-origin parent/iframe messages validate origin and source; only state, captions, explicit questions and artifact briefs cross the presentation boundary. VisionExecutor injection, existing ControlSource, fixed errors, key isolation, CSRF/CSP and loopback-only access remain. The host owns agent registration, broader VoiceOS bridging and policy decisions.
 
-- `dev/camera`: capture-session UI. `browser.ts`: acquisition only, CameraInputConnection unchanged.
-- `observation.mjs`: local-only bounded capture scheduler, no executor callback.
-- `VideoMode.tsx`: Quorum presentation, conversation and workspace handoff.
-- `/api/camera/[...path]`: same-origin allowlisted loopback bridge. Parent/iframe messages validate both origin and source window, and carry captions/briefs/state only.
-- `connectCameraEvents`: onVisual, onGesture, onState, onArtifactRequest plus unchanged cancel ControlSource. VisualResult adds questionId, stale, presentation, artifactRequest and timestamp-only evidence.
-- CSRF-protected camera endpoints: session/analyze/pause/resume/stop/question/result. A question returns questionId; results can be polled by that ID. Keep at most ten correlated answers within the five-minute session. Source labels (`ui`/`voiceos`) are metadata, not authorization.
-- The host can inject a registered VisionExecutor. The demo uses a private explicitly configured OpenAI connection, without automatic fallback. Bernard owns automatic VoiceOS question/reply bridging; captions and built-in browser input work without it.
+Thirty seconds / sixty frames / six MB of local memory, 512-pixel images, five-minute sessions and five-second minimum paid-call cadence. The combined preview reserves $0.75 camera + $0.25 workspace, with conservative persistent ledgers. No key in frontend code. No frames/video saved. Provider retention rules apply. Do not run duplicate servers or delete/alternate ledgers to evade the allowance.
 
-## Test preview and security
+Use npm run camera:preview and http://127.0.0.1:4320. Clicking Camera mode will request native device permission if needed. Test auto-open without app prompts, no API sends while idle, voice/typed questions, Pause disabling tracks, Resume, End releasing tracks, captions and on-demand longer-output review. Automated speech tests simulate recognition; actual microphone and gesture testing on Bernard's Mac is still required. The published installer is not updated by these source changes.
 
-Use `npm run camera:preview` after installing root/engine/web dependencies, building the engine, fetching camera assets and privately setting the server key in ignored `.env.local`. Open http://127.0.0.1:4320. No frontend key entry is needed. This explicitly enabled development harness binds loopback and keeps production desktop-cookie auth unchanged. The already-published Electron beta blocks camera; use this browser preview until the owners rebuild/update that installer.
-
-At most 30 seconds / 60 frames / 6 MB in memory; at most 12 images, 512-pixel sides per requested analysis. No recording or disk images. Five-minute sessions and five-second minimum paid-call cadence. Combined preview allowance: $0.75 camera + $0.25 workspace, with persistent conservative reservation ledgers. Standalone camera allowance remains $1. Never delete ledgers, run duplicate servers or alternate worktrees to evade limits. Provider retention rules apply; store:false is not a zero-retention guarantee.
-
-Acceptance: Open and wait without inputs (zero API requests); type a question; speak one with permission; verify captions/Audio controls; Pause/Resume one toggle; ask about paused evidence; clear output without resetting usage; request a lesson and review its workspace brief/plan; approve for a real result; End and confirm the OS camera indicator goes off. Verify physical gestures and microphone recognition on the Mac. Automated microphone tests simulate recognition and do not prove the actual speech service works.
+Root README stays identical to main; the team's earlier two-frame/timeline policy still needs reconciliation before merge. Do not merge main without team review.
