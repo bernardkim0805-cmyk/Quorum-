@@ -15,6 +15,10 @@ This repository contains typed interfaces only. It does not run an application a
 | Agent connections | `src/features/agents/contracts.ts` | `feature/connected-agents` |
 | UI integration | `src/features/ui/contracts.ts` | `feature/ui` |
 
+## End-to-end integration
+
+`src/integration/` wires a request through planning, the work session, agent dispatch, and the view. Try it with `npm run quorum -- "your request"` (uses a free local Ollama model) or add `--mock`. See [the integration README](src/integration/README.md) for which branch replaces which stand-in and how to merge.
+
 ## Shared types
 
 Shared request, preference, agent, work-item, and plan types live in `src/types.ts`.
