@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+/* Calm, cinematic, mission control: deep space black, sun gold, one ice-blue accent. */
+@theme inline {
+  --color-space: #03040a;
+  --color-ink: #eef1f7;
+  --color-dim: #9aa3b5;
+  --color-acc: #7cc4ff;
+  --color-sun: #ffc56b;
+  --color-glass: rgba(14, 17, 26, 0.72);
+  --color-line: rgba(255, 255, 255, 0.1);
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), var(--font-inter), sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--color-space);
+  color: var(--color-ink);
+}
+
+body {
+  font: 15px/1.5 var(--font-sans);
+}
