@@ -44,7 +44,13 @@ Runtime rules:
 - Detection commands, CLI flags, plan names, and whether free tiers include CLI use change over time. Each provider's adapter documents what it checks, and these are verified before implementation.
 - API keys use Quorum-specific names (`QUORUM_ANTHROPIC_API_KEY`, `QUORUM_OPENAI_API_KEY`). A CLI that finds its standard variable (for example `ANTHROPIC_API_KEY`) may bill the API instead of the subscription, so subscription-mode CLI processes must never receive provider key variables.
 
-**Implemented:** the selection rules, the registration flow, and the runtime fallback options are in [`src/features/agents/registration.ts`](../../src/features/agents/registration.ts), with tests in `test/agents-registration.test.ts` (`node --experimental-strip-types --test test/agents-registration.test.ts`). Detection probes, prompts, and storage are passed in as interfaces. Still to build: concrete probes for each CLI once its sign-in status command is verified (the CLIs aren't installed on the development machine), a local-model probe, and storage to `.local/connections.json`.
+**Implemented** in `src/features/agents/` (run `npm test`):
+
+- [`registration.ts`](../../src/features/agents/registration.ts): selection rules, the registration flow, and runtime fallback options.
+- [`node-probes.ts`](../../src/features/agents/node-probes.ts): real read-only checks. A CLI counts as installed if it's an executable on `PATH`. Sign-in uses `claude auth status` and `codex login status` (exit 0 = signed in, 1 = signed out, anything else or a timeout = unknown). These commands come from third-party references and must be re-verified once the CLIs are installed. Child processes receive only an allowlisted environment, so no API keys. The local model check is `GET /api/version`, accepted only on loopback addresses.
+- [`agent-store.ts`](../../src/features/agents/agent-store.ts): saves registrations to `.local/agents.json` (`QUORUM_AGENTS_FILE`) using atomic, owner-only writes. It refuses to overwrite a damaged file. This is kept separate from `.local/connections.json`, whose format belongs to the connection configuration work.
+
+Still to build: the user-facing prompts (`RegistrationIO`) and the test request for each provider. Both belong with the UI or CLI layer.
 
 ## Authentication
 
