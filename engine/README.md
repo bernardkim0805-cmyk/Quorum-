@@ -18,8 +18,10 @@ cp .env.example .env
 call returns a fake answer and no key is read. Everyone except Sharvesh and
 Bernard works in mock mode.
 
-**Real mode.** Set `MOCK_AI=false` and add the keys for the providers listed in
-`PROVIDERS`:
+**Real mode.** Set `MOCK_AI=false` and pass the user's connected agents to
+`runTask(..., { agents })`. Only those agents can be picked; see
+[AGENTS-README.md](AGENTS-README.md). For local testing, `agentsFromEnv()`
+turns the keys below into API agents:
 
 | Key | Provider | Needed for |
 |---|---|---|
@@ -50,8 +52,9 @@ A provider without a key only breaks calls to that provider. Never commit
 Everything is exported from `src/index.ts`.
 
 ```ts
-runTask(task: string, weights: Weights, onStepDone?: (report: StepReport) => void)
-  : Promise<{ plan: Plan; receipt: Receipt }>
+runTask(task: string, weights: Weights, onStepDone?: (report: StepReport) => void,
+        options?: { agents?, observer?, shadowSnapshot?, compareSingleCall? })
+  : Promise<{ runId; plan: Plan; receipt: Receipt; events; unavailableAgents }>
 
 callModel(provider: "groq" | "google" | "openai", model: string,
           systemPrompt: string, userText: string, effort?: "low" | "medium" | "high")
@@ -144,6 +147,11 @@ that never ran are reported at the end.
 | `checkNote` | `string \| null` | What the checker said |
 | `upgradedFrom` | `string \| null` | Model whose answer failed the check and was replaced |
 
+Added after v1 (new fields only): `agentId` (the connected agent that
+produced the output) and `finalAttemptId` (links to its ML event). For a
+non-API agent, `provider` is the agent provider (`claude`, `codex`, `gemini`,
+`local-model`, `custom-api`).
+
 ## How it decides
 
 Full worked examples will go in `ALGORITHM.md`; it hasn't been written yet.
@@ -207,7 +215,8 @@ Prices are USD per 1M tokens, checked 2026-11-27 (`src/models.ts`).
 |---|---|---|
 | `npm run test:wrapper` | `callModel`: mock, unknown provider, one real call per provider, timeout | yes, tiny |
 | `npm run test:pick` | quality bar, filter, score, fallback, cost maths; Cheap/Balanced/Best give different plans | no |
-| `npm run test:split` | JSON extraction and validation, loops, the default plan, both planners failing; 3 real plans | yes, Groq |
+| `npm run test:split` | JSON extraction and validation, loops, the default plan, both planners failing | mock; `RUN_REAL=true` for 3 real plans |
+| `npm run test:agents` | connected agents only, dispatch per mode, unavailable agents, retry/check event ids and verdicts, shadow mode | no |
 | `npm run test:run` | ready steps, inputs, backup rule, waves, budget stop, failures | mock; `RUN_REAL=true` for real |
 | `npm run test:cascade` | borderline rule, free checks, upgrade choice, an upgrade with `MOCK_CHECK_FAIL` | mock; `RUN_REAL=true` adds 2 Groq checks |
 | `npm run test:receipt` | verdict wording, engine answer, the full race | mock; `RUN_REAL=true` for real (~$0.05) |
@@ -226,8 +235,10 @@ Prices are USD per 1M tokens, checked 2026-11-27 (`src/models.ts`).
 ## Status and known limits
 
 **Done:** wrapper (3 providers), model table, picker, splitter with backup
-planner, parallel runner, cascade, receipt, `runTask` entry point. All test
-suites pass.
+planner, parallel runner, cascade, receipt, `runTask` entry point, routing
+through connected agents with ML events and shadow-mode learning hooks. All
+test suites pass. CLI and local-model adapters are not built yet; see
+[AGENTS-README.md](AGENTS-README.md).
 
 **Pending**
 - Justin's ethics text. `ETHICS_RULES` in `src/prompts.ts` is a placeholder,

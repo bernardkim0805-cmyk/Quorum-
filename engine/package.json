@@ -10,7 +10,8 @@
     "test:split": "tsx tests/testSplitter.ts",
     "test:run": "tsx tests/testRun.ts",
     "test:cascade": "tsx tests/testCascade.ts",
-    "test:receipt": "tsx tests/testReceipt.ts"
+    "test:receipt": "tsx tests/testReceipt.ts",
+    "test:agents": "tsx tests/testAgents.ts"
   },
   "keywords": [],
   "author": "",
