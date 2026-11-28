@@ -62,6 +62,25 @@ VoiceOS interprets the spoken command. Quorum takes the command as VoiceOS under
 
 How the brief is cut down per work item is a token-efficiency decision for the orchestration owner. This package produces the brief and serves file contents on demand.
 
+## Camera gesture input (consumed, not built here)
+
+The camera feature (`src/features/camera/`, owned by another contributor) will detect hand gestures locally. This package only consumes them. Gestures act as **controls**, not requests:
+
+| Gesture (proposed) | Action |
+|---|---|
+| Thumbs up | Approve the pending confirmation (for example, `quorum_submit_task`) |
+| Open palm | Cancel the pending confirmation, or request cancellation of the active task |
+| Pointing | Reserved |
+
+Rules:
+
+- A gesture applies only while something is waiting on it (a pending confirmation or an active task) and expires after a short window. It never starts a task by itself.
+- Events below an agreed confidence threshold are ignored, and a held gesture counts once.
+- Approving anything that costs money (for example switching to `api-key` mode) still requires an explicit on-screen or spoken confirmation; a gesture alone is not enough.
+- Only the gesture label, confidence, and timestamp reach this package: no frames, images, or landmarks.
+
+The event format is proposed as `GestureEvent` in [`src/proposals/capture.ts`](../../src/proposals/capture.ts), to agree with the camera owner. The existing `CameraFrame` contract has no gesture field.
+
 ## Decisions
 
 | ID | Decision | Status |

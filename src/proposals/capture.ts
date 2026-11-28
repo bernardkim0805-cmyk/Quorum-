@@ -95,6 +95,25 @@ export interface CaptureService {
 }
 
 /**
+ * Gesture events produced by the camera feature (owned separately) and consumed
+ * as controls. Carries no frames, images, or landmarks.
+ */
+export type GestureLabel = 'thumbs_up' | 'open_palm' | 'pointing'
+
+export interface GestureEvent {
+  eventId: string
+  gesture: GestureLabel
+  /** 0–1; events below the agreed threshold are ignored. */
+  confidence: number
+  occurredAt: string
+}
+
+export interface GestureInput {
+  /** Returns an unsubscribe function. */
+  onGesture(listener: (event: GestureEvent) => void): () => void
+}
+
+/**
  * Interim side channel (decision D2) until `UserRequest` gains an agreed
  * attachment field. Keyed by the existing `UserRequest.id`.
  */
