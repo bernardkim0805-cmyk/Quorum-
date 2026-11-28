@@ -43,7 +43,7 @@ async function voice(audio){
     const result=await post('transcribe',{id:session,...audio});updateUsage(result.metrics)
     if(ticket!==generation||ending)return
     text=result.text;emit('quorum:transcript',{text})
-  }catch(e){const errors={no_speech_detected:'No speech detected. Please try again.',budget_limit:'Session allowance reached.',rate_limit:'One moment — please try again in a few seconds.'};if(!ending)activity(errors[e.message]||'Could not transcribe. Check the microphone and API connection.')}
+  }catch(e){const errors={no_speech_detected:'No speech detected. Please try again.',budget_limit:'Session allowance reached.',rate_limit:'One moment — please try again in a few seconds.'};if(!ending&&ticket===generation)activity(errors[e.message]||'Could not transcribe. Check the microphone and API connection.')}
   finally{busy=false;sync()}
   if(text&&ticket===generation&&!ending)await ask(text)
 }
@@ -93,7 +93,7 @@ async function ask(text){
     activity('')
   }catch(e){
     const messages={rate_limit:'One moment — please ask again in a few seconds.',budget_limit:'Session allowance reached.',paused_evidence_expired:'Resume to give me a fresh view.',session_expired:'Session ended. Reopen Camera mode.',provider_rate_or_credit_limit:'The API connection has reached its current limit.'}
-    if(!ending&&!observation.state().paused)activity(messages[e.message]||'Could not answer. Please try again.')
+    if(!ending&&ticket===generation)activity(messages[e.message]||'Could not answer. Please try again.')
   }finally{frames.length=0;busy=false;sync()}
 }
 const gesture=createGestureGate(g=>{if(!enabled)return;emit('quorum:gesture',g);if(g.gesture==='open_palm'){emit('quorum:control',{eventId:g.eventId,kind:'cancel',source:'gesture'});if(observation.state().running)void pause()}})
@@ -103,7 +103,7 @@ window.addEventListener('message',e=>{
   if(e.origin!==window.location.origin||e.source!==window.parent||e.data?.type!=='quorum-camera-command')return
   if(e.data.action==='ask')void ask(e.data.text)
   if(e.data.action==='voice')void voice(e.data.audio)
-  if(e.data.action==='mic-state'){$('mic').dataset.listening=String(e.data.listening===true);$('mic').ariaLabel=e.data.listening?'Stop microphone':'Speak a question';if(!busy)activity(e.data.listening?'Listening…':'')}
+  if(e.data.action==='mic-state'){$('mic').dataset.listening=String(e.data.listening===true);$('mic').ariaLabel=e.data.listening?'Stop microphone':'Speak a question';if(!busy)activity(e.data.listening?'Listening… click the mic again to send':'')}
   if(e.data.action==='status')activity(String(e.data.text||'').slice(0,160))
   if(e.data.action==='end')void end()
 })
@@ -111,4 +111,5 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e
 document.addEventListener('visibilitychange',()=>{if(document.hidden)void end()});window.addEventListener('pagehide',()=>{void end()})
 setInterval(()=>{sync();const video=$('preview');if(!enabled||!observation.state().running||!recognizer||!video.videoWidth||video.currentTime===lastVideoTime)return;try{lastVideoTime=video.currentTime;const g=recognizer.recognizeForVideo(video,performance.now()).gestures.flat().filter(g=>['Open_Palm','Thumb_Up'].includes(g.categoryName)).sort((a,b)=>b.score-a.score)[0];gesture(g?({Open_Palm:'open_palm',Thumb_Up:'thumbs_up'})[g.categoryName]:'',g?.score||0,performance.now())}catch{recognizer=null}},120)
 sync();await open();void gestures()
+
 
