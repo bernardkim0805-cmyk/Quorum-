@@ -8,11 +8,11 @@
     "check": "tsc -p tsconfig.json --noEmit",
     "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
     "quorum": "node --experimental-strip-types --no-warnings scripts/quorum.mjs",
-    "download": "zip -r quorum-contracts.zip README.md package.json package-lock.json tsconfig.json src -x '**/.DS_Store'",
+    "demo": "node --experimental-strip-types --no-warnings scripts/demo.mjs",
+    "download": "zip -r quorum-contracts.zip README.md package.json package-lock.json tsconfig.json .env.example src scripts -x '**/.DS_Store'",
     "camera": "node scripts/camera-server.mjs",
     "camera:assets": "node scripts/camera-assets.mjs",
-    "test:camera": "node --test test/camera.test.mjs",
-    "camera:live": "node scripts/camera-server.mjs --live-demo"
+    "test:camera": "node --test test/camera.test.mjs"
   },
   "devDependencies": {
     "typescript": "latest"
