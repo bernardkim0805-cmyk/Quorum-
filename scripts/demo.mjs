@@ -1,8 +1,7 @@
 import { createInterface } from 'node:readline/promises'
 import { stdin, stdout } from 'node:process'
 import { createAssignmentPlanner } from '../src/features/algorithm/planner.ts'
-import { createWorkSession } from '../src/features/environment/session.ts'
-import { planVoiceRequest } from '../src/features/voice/preferences.ts'
+import { prepareVoiceWorkSession } from '../src/features/environment/voice-session.ts'
 
 const steps = [
   { id: 'setup', capability: 'setup', title: 'Scaffold the grade calculator', description: 'Draft an input/output contract.', dependsOn: [] },
@@ -77,28 +76,31 @@ async function dispatch({ itemId, agentId }) {
 const [spokenText, answer] = process.argv.slice(2)
 const text = spokenText ?? 'Help me build the grade calculator. 60% quality and 40% token efficiency.'
 try {
-  const result = await planVoiceRequest(
-    { text, confidence: 1, isFinal: true },
-    {
-      id: 'grade-demo', text, source: 'voice', createdAt: new Date().toISOString(),
+  const result = await prepareVoiceWorkSession({
+    transcript: { text, confidence: 1, isFinal: true },
+    request: {
+      id: 'grade-demo', text: 'Help me build the grade calculator.', source: 'voice', createdAt: new Date().toISOString(),
       preferences: { preference: 'balanced', maxParallelAgents: 1, tokenBudget: 600 },
     },
     agents,
-    createAssignmentPlanner(steps, profiles),
-  )
+    algorithm: createAssignmentPlanner(steps, profiles),
+    resolvePolicies: () => policies,
+    context: {
+      selectedFile: { path: 'assignment.md', excerpt: 'Calculate a weighted grade from scores and weights.' },
+    },
+    dispatch,
+    controls: {
+      // Demo-only approval for synthetic inputs and known local fixtures.
+      briefDisclosure: { transcript: true },
+      approveContext: () => ({ selectedFile: true, upstreamSummaries: true }),
+      reviewOutput: async () => true,
+    },
+  })
   if (result.status !== 'planned') throw new Error(result.message ?? 'Waiting for a final transcript.')
   console.log('VoiceOS transcript:', text)
   console.log(result.plan.rationale)
   for (const item of result.plan.workItems) console.log(`  ${item.title} → ${item.assignedAgentId}`)
-  const session = createWorkSession(result.plan, policies, {
-    transcript: text,
-    selectedFile: { path: 'assignment.md', excerpt: 'Calculate a weighted grade from scores and weights.' },
-  }, dispatch, {
-    // Demo-only approval for synthetic inputs and known local fixtures.
-    briefDisclosure: { transcript: true },
-    approveContext: () => ({ selectedFile: true, upstreamSummaries: true }),
-    reviewOutput: async () => true,
-  })
+  const { session } = result
   const first = await session.run()
   const locked = first.find(item => item.status === 'locked')
   for (const item of first) console.log(`${item.itemId}: ${item.status}`, item.output?.artifact ?? '')

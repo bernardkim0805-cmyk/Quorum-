@@ -23,4 +23,6 @@ For a task transcript, the VoiceOS host calls `planVoiceRequest` with the curren
 
 The percentages are planning weights. The token budget and parallel-agent limit remain independent controls.
 
+For a confirmed VoiceOS task, call [`prepareVoiceWorkSession`](../environment/voice-session.ts) with the host's algorithm and dispatcher. A command such as “60% efficient” passes 60% token efficiency and 40% quality to the algorithm. Put the actual goal in `request.text` when VoiceOS provides it separately from the preference command. The returned session runs the algorithm's work items, agent assignments, and dependencies when the host calls `session.run()`.
+
 State both weights, give a standalone weight, or lead with a settings cue such as “Set the split to 60% quality.” A task such as “Refactor until we hit 100% quality on the lint report” keeps its original text and existing weights.

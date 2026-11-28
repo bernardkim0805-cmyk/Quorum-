@@ -11,7 +11,7 @@ const numberWords: Readonly<Record<string, number | undefined>> = {
 
 const words = Object.keys(numberWords).join('|')
 const weightPattern = new RegExp(
-  `(?<![\\w.+-])(-?\\d+(?:\\.\\d+)?|(?:(?:minus|negative)\\s+)?(?:${words})(?:[ -](?:${words}))?)\\s*(?:%|percent\\b|per cent\\b)\\s*(?:(?:is\\s+)?(?:on|for|towards?)\\s+)?(?:the\\s+)?(?:project\\s+)?(quality|token[ -]efficien(?:cy|t))\\b`,
+  `(?<![\\w.+-])(-?\\d+(?:\\.\\d+)?|(?:(?:minus|negative)\\s+)?(?:${words})(?:[ -](?:${words}))?)\\s*(?:%|percent\\b|per cent\\b)\\s*(?:(?:is\\s+)?(?:on|for|towards?)\\s+)?(?:the\\s+)?(?:project\\s+)?(quality|(?:token[ -])?efficien(?:cy|t))\\b`,
   'gi',
 )
 
@@ -43,10 +43,12 @@ export function applyVoicePreferences(
   const standaloneWeight = first?.index === 0 &&
     /^(?:of the project)?[.!?]*$/i.test(text.slice(first[0].length).trim())
   const settingsCue = /^(?:use|set|make it)\b/i.test(text) && first &&
-    /^(?:(?:the\s+)?(?:quality|token efficiency|split|balance|weights?|preferences?)\s+)*(?:(?:to|at)\s+)?$/i.test(
+    /^(?:(?:the\s+)?(?:quality|(?:token )?efficiency|split|balance|weights?|preferences?)\s+)*(?:(?:to|at)\s+)?$/i.test(
       text.slice(0, first.index).replace(/^(?:use|set|make it)\s*/i, ''),
     )
-  if (categories.size < 2 && !standaloneWeight && !settingsCue) {
+  const trailingWeight = first && first[2].toLowerCase() !== 'quality' &&
+    /[,;]\s*$/.test(text.slice(0, first.index)) && /^[.!?]*$/.test(text.slice(first.index + first[0].length).trim())
+  if (categories.size < 2 && !standaloneWeight && !settingsCue && !trailingWeight) {
     return { status: 'unchanged', preferences: current }
   }
 
@@ -79,6 +81,7 @@ export async function planVoiceRequest(
   request: UserRequest,
   agents: AgentContract[],
   algorithm: OrchestrationAlgorithm,
+  taskText = transcript.text,
 ) {
   if (!transcript.isFinal) return { status: 'waiting' } as const
   const result = applyVoicePreferences(transcript, request.preferences)
@@ -86,12 +89,12 @@ export async function planVoiceRequest(
 
   const { preferences } = result
   const plan = await algorithm.createPlan(
-    { ...request, source: 'voice', text: transcript.text, preferences },
+    { ...request, source: 'voice', text: taskText, preferences },
     agents,
   )
   return {
     status: 'planned',
     preferences,
-    plan: preferences.tradeoff ? { ...plan, tradeoff: preferences.tradeoff } : plan,
+    plan: plan.tradeoff || !preferences.tradeoff ? plan : { ...plan, tradeoff: preferences.tradeoff },
   } as const
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createAssignmentPlanner } from '../src/features/algorithm/planner.ts'
+import { prepareVoiceWorkSession } from '../src/features/environment/voice-session.ts'
 import { applyVoicePreferences, planVoiceRequest } from '../src/features/voice/preferences.ts'
 import type { UserRequest } from '../src/types.js'
 
@@ -49,4 +50,41 @@ test('the planner displays a rounded quality percentage', async () => {
   )
   assert.equal(result.status, 'planned')
   if (result.status === 'planned') assert.match(result.plan.rationale, /using 29% quality/)
+})
+
+test('VoiceOS efficiency commands flow through the supplied algorithm to its assigned agents', async () => {
+  for (const [spoken, efficiency] of [['60% efficient', 60], ['Build the report, twenty-three percent efficient', 23]] as const) {
+    const text = 'Build the report from these notes.'
+    const items = [
+      { id: 'publish-draft', title: 'Draft', description: 'Build the report', assignedAgentId: 'writer', estimatedTokens: 30, status: 'queued', dependsOn: ['check-notes'] },
+      { id: 'check-notes', title: 'Check notes', description: 'Verify the notes', assignedAgentId: 'reviewer', estimatedTokens: 10, status: 'queued' },
+    ] as const
+    const dispatched: string[] = []
+    const result = await prepareVoiceWorkSession({
+      transcript: transcript(spoken),
+      request: { id: 'voice', text, source: 'voice', createdAt: '', preferences },
+      agents: [],
+      algorithm: {
+        async createPlan(request) {
+          assert.equal(request.text, text)
+          assert.deepEqual(request.preferences.tradeoff, {
+            qualityPercent: 100 - efficiency, tokenEfficiencyPercent: efficiency,
+          })
+          assert.equal(request.preferences.tokenBudget, preferences.tokenBudget)
+          return { requestId: request.id, rationale: 'Selected by supplied algorithm', workItems: [...items] }
+        },
+      },
+      context: {},
+      controls: { mode: 'workspace', reviewOutput: async () => true },
+      async dispatch({ itemId, agentId }) {
+        dispatched.push(`${itemId}:${agentId}`)
+        return { summary: '', artifact: '' }
+      },
+    })
+    assert.equal(result.status, 'planned')
+    if (result.status !== 'planned') continue
+    assert.deepEqual(result.plan.workItems, items)
+    await result.session.run()
+    assert.deepEqual(dispatched, ['check-notes:reviewer', 'publish-draft:writer'])
+  }
 })
