@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/quorum-logo.svg" width="160" alt="Quorum logo: three white dots on a dark rounded square">
+</p>
+
 # Quorum
 
 **Desktop beta:** [download the Apple Silicon Mac installer](https://github.com/bernardkim0805-cmyk/Quorum-/releases/tag/desktop-v0.1.0-beta). A self-contained app can also be built with `npm run desktop:setup` and `npm run desktop:package`. It supports real typed API/local-model workspace runs, plan approval, progress, and Markdown output. See [install/build instructions](desktop/README.md) and the [desktop function walkthrough](desktop/WALKTHROUGH.md). VoiceOS, camera UI, assessed Learning mode, full document editing/export, and live ML activation are not enabled in this beta.
