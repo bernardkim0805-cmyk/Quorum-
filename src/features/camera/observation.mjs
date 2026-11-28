@@ -27,14 +27,15 @@ export function createFrameWindow({ windowMs = 30000, maxFrames = 60, maxBytes =
 export function createObservationLoop({ capture, analyze, onResult, onStop = () => {}, onError = () => {}, now = () => performance.now(), schedule = setInterval, cancelSchedule = clearInterval, limits = {} }) {
   const options = { sampleMs: 500, intervalMs: 5000, durationMs: 300000, windowMs: 30000, bufferFrames: 60, bufferBytes: 6000000, maxFrames: 12, ...limits }
   const window = createFrameWindow({ windowMs: options.windowMs, maxFrames: options.bufferFrames, maxBytes: options.bufferBytes })
-  let running = false, epoch = 0, timer = null, started = 0, lastSample = -Infinity, lastAnalysis = 0, captureBusy = false, analysisBusy = false
+  let running = false, paused = false, epoch = 0, timer = null, started = 0, lastSample = -Infinity, lastAnalysis = 0, captureBusy = false, analysisBusy = false
   function stop(reason = 'stopped') {
-    if (!running) { window.clear(); return false }
-    running = false; epoch++; cancelSchedule(timer); timer = null; window.clear(); onStop(reason); return true
+    if (!running && !paused) { window.clear(); return false }
+    running = false; paused = false; epoch++; cancelSchedule(timer); timer = null; window.clear(); onStop(reason); return true
   }
   async function tick() {
-    if (!running) return
+    if (!running && !paused) return
     if (now() - started >= options.durationMs) { stop('duration_limit'); return }
+    if (paused) { window.select(now(), options.maxFrames); return }
     const ticket = epoch
     if (!captureBusy && now() - lastSample >= options.sampleMs) {
       captureBusy = true; lastSample = now()
@@ -54,11 +55,18 @@ export function createObservationLoop({ capture, analyze, onResult, onStop = () 
   }
   return {
     start() {
-      if (running || captureBusy || analysisBusy) return false
+      if (running || paused || captureBusy || analysisBusy) return false
       window.clear(); running = true; epoch++; started = now(); lastSample = -Infinity; lastAnalysis = now()
       timer = schedule(() => { void tick() }, options.sampleMs); return true
     },
+    pause() { if (!running) return false; running = false; paused = true; epoch++; return true },
+    resume() {
+      if (!paused || analysisBusy || captureBusy) return false
+      if (now() - started >= options.durationMs) { stop('duration_limit'); return false }
+      paused = false; running = true; epoch++; lastSample = -Infinity; lastAnalysis = now(); return true
+    },
+    snapshot: () => window.select(now(), options.maxFrames),
     stop, tick,
-    state: () => ({ running, analysisBusy, ...window.stats() }),
+    state: () => ({ running, paused, analysisBusy, ...window.stats() }),
   }
 }

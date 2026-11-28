@@ -6,6 +6,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { resolve, join } from 'node:path'
 import { createVisionService, CameraError, LIMITS } from '../src/features/camera/core.mjs'
 import { createOpenAIExecutor } from '../src/features/camera/executors.mjs'
+import { toVoiceOSResult } from '../src/features/camera/output.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 try { process.loadEnvFile(join(root, '.env.local')) } catch {}
@@ -20,6 +21,7 @@ const assets = new Map([
   ['/', ['dev/camera/index.html', 'text/html']], ['/app.mjs', ['dev/camera/app.mjs', 'text/javascript']],
   ['/gestures.mjs', ['src/features/camera/gestures.mjs', 'text/javascript']], ['/browser.mjs', ['src/features/camera/browser.ts', 'text/javascript']],
   ['/observation.mjs', ['src/features/camera/observation.mjs', 'text/javascript']],
+  ['/output.mjs', ['src/features/camera/output.mjs', 'text/javascript']],
 ])
 const vendorFiles = new Set(['vision_bundle.mjs', 'wasm/vision_wasm_internal.js', 'wasm/vision_wasm_internal.wasm', 'wasm/vision_wasm_nosimd_internal.js', 'wasm/vision_wasm_nosimd_internal.wasm', 'gesture_recognizer.task'])
 const server = createServer(async (req, res) => {
@@ -43,7 +45,7 @@ const server = createServer(async (req, res) => {
       if (file.endsWith('.ts')) data = Buffer.from(stripTypeScriptTypes(data.toString(), { mode: 'strip' }))
       res.writeHead(200, { 'Content-Type': mime }); res.end(data); return
     }
-    if (req.method !== 'POST' || !['/session', '/analyze', '/stop'].includes(path)) throw new CameraError('not_found', 404)
+    if (req.method !== 'POST' || !['/session', '/analyze', '/stop', '/pause', '/resume', '/question', '/result'].includes(path)) throw new CameraError('not_found', 404)
     if (req.headers.origin !== origin || req.headers['x-quorum-token'] !== csrf || req.headers['content-type'] !== 'application/json') throw new CameraError('not_authorized', 403)
     let bytes = 0; const chunks = []
     for await (const chunk of req) { bytes += chunk.length; if (bytes > LIMITS.maxFrames * 200000 + 20000) throw new CameraError('request_too_large', 413); chunks.push(chunk) }
@@ -53,6 +55,10 @@ const server = createServer(async (req, res) => {
     const service = owners.get(body.id)
     if (path === '/stop') { service?.stop(body.id); owners.delete(body.id); return send(200, { stopped: true }) }
     if (!service) throw new CameraError('session_expired', 403)
+    if (path === '/pause') return send(200, service.interrupt(body.id))
+    if (path === '/resume') return send(200, service.resume(body.id))
+    if (path === '/question') return send(200, service.question(body.id, body))
+    if (path === '/result') { const latest = service.latest(body.id, body.questionId); return send(200, { status: latest.status, result: latest.result ? toVoiceOSResult(latest.result) : null }) }
     if (busy || Date.now() - lastCall < LIMITS.intervalMs) throw new CameraError('rate_limit', 429)
     busy = true; lastCall = Date.now()
     const abort = () => { if (!res.writableEnded) service.stop(body.id) }

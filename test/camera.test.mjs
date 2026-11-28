@@ -8,10 +8,12 @@ import { createFrameWindow, createObservationLoop } from '../src/features/camera
 import { createVisionService, validateInput, LIMITS } from '../src/features/camera/core.mjs'
 import { createLocalExecutor, createOpenAIExecutor, OPENAI_PRICING } from '../src/features/camera/executors.mjs'
 import { createGestureGate } from '../src/features/camera/gestures.mjs'
+import { createOutputGate, toVoiceOSResult } from '../src/features/camera/output.mjs'
+const presentation = (text = 'A visible structure. Check its support.', kind = 'update') => ({kind,text,spokenSummary:'Check the support.',uncertainty:'',memory:'A visible structure.',artifactBrief:''})
 // Minimal JPEG header for validator tests only; provider calls are injected.
 const jpeg = Buffer.from([255,216,255,192,0,17,8,0,64,0,64,3,1,17,0,2,17,0,3,17,0,255,217])
 const input = () => ({ mode: 'workspace', goal: 'Check this project', history: '', frames: [{ timestamp: new Date().toISOString(), data: 'data:image/jpeg;base64,' + jpeg.toString('base64') }] })
-function setup(fetchImpl = async () => ({ ok: true, json: async () => ({ status: 'completed', usage: { input_tokens: 100, output_tokens: 50 }, output: [{ content: [{ type: 'output_text', text: 'A visible structure. Check its support.' }] }] }) })) {
+function setup(fetchImpl = async () => ({ ok: true, json: async () => ({ status: 'completed', usage: { input_tokens: 100, output_tokens: 50 }, output: [{ content: [{ type: 'output_text', text: JSON.stringify(presentation()) }] }] }) })) {
   let time = 0
   const ledgerPath = join(mkdtempSync(join(tmpdir(), 'quorum-camera-test-')), 'ledger.json')
   return { service: createVisionService({ executor: createOpenAIExecutor({key:'synthetic',fetchImpl}), ledgerPath, now: () => time }), advance: n => time += n, ledgerPath }
@@ -142,10 +144,10 @@ test('browser timers and upload send no frames before observation is authorized;
   const source = readFileSync(new URL('../dev/camera/app.mjs', import.meta.url), 'utf8').replace(/^import .*\n/gm, '')
   const elements = new Map(), timers = [], requests = []
   function element(id) {
-    if (!elements.has(id)) elements.set(id, {value:id === 'goal' ? 'Check project' : '',checked:id !== 'observeConsent',files:[{size:10}],hidden:false,srcObject:null,children:[],prepend(node){this.children.unshift(node)},querySelector:()=>({disabled:false}),removeAttribute(){},getContext:()=>({drawImage(){}}),toDataURL:()=>input().frames[0].data})
+    if (!elements.has(id)) elements.set(id, {value:id === 'goal' ? 'Check project' : '',checked:id !== 'observeConsent',files:[{size:10}],hidden:false,srcObject:null,children:[],prepend(node){this.children.unshift(node)},append(...nodes){this.children.push(...nodes)},querySelector:()=>({disabled:false}),removeAttribute(){},getContext:()=>({drawImage(){}}),toDataURL:()=>input().frames[0].data})
     return elements.get(id)
   }
-  const context = vm.createContext({console,performance,CustomEvent:class{},window:{dispatchEvent(){},addEventListener(){}},document:{getElementById:element,addEventListener(){},createElement:()=>element('canvas')},createObservationLoop:options=>createObservationLoop({...options,schedule:fn=>timers.push(fn),cancelSchedule(){}}),createImageBitmap:async()=>({width:64,height:64,close(){}}),setInterval:fn=>timers.push(fn),createGestureGate:()=>()=>{},createBrowserCamera:()=>({async start(){element('preview').srcObject={}},stop(){element('preview').srcObject=null},async capture(){return {timestamp:new Date().toISOString(),previewUrl:input().frames[0].data}}}),fetch:async(path,options)=>{
+  const context = vm.createContext({console,performance,createOutputGate,CustomEvent:class{},window:{dispatchEvent(){},addEventListener(){}},document:{getElementById:element,addEventListener(){},createElement:()=>element('canvas')},createObservationLoop:options=>createObservationLoop({...options,schedule:fn=>timers.push(fn),cancelSchedule(){}}),createImageBitmap:async()=>({width:64,height:64,close(){}}),setInterval:fn=>timers.push(fn),createGestureGate:()=>()=>{},createBrowserCamera:()=>({async start(){element('preview').srcObject={}},stop(){element('preview').srcObject=null},async capture(){return {timestamp:new Date().toISOString(),previewUrl:input().frames[0].data}}}),fetch:async(path,options)=>{
     if(path === '/config') return {json:async()=>({configured:true,csrf:'test',limits:LIMITS})}
     const data=JSON.parse(options.body);requests.push({path,data})
     return {ok:true,json:async()=>path === '/session'?{id:'test-session'}:path === '/analyze'?{occurredAt:new Date().toISOString(),observations:'Visible object',uncertainty:'Uncertain',metrics:{calls:1,sessionUsd:0,totalUsd:0,costUsd:null,costProvenance:'local',latencyMs:1,framesSent:1,evidenceWindowMs:0}}:{stopped:true}}
@@ -201,4 +203,79 @@ test('observation expires, and provider failure stops rather than retries',async
   loop.start();await loop.tick();time=5000;await loop.tick();assert.equal(calls,1);assert.equal(loop.state().running,false)
   time=10000;await loop.tick();assert.equal(calls,1)
   loop.start();time+=300000;await loop.tick();assert.equal(loop.state().frames,0);assert.deepEqual(reasons,['analysis_failed','duration_limit'])
+})
+
+test('pause freezes sampling, expires retained evidence, and resume preserves the original deadline', async()=>{
+  let time=0,captures=0,calls=0;const stops=[]
+  const loop=createObservationLoop({now:()=>time,schedule:()=>1,cancelSchedule(){},capture:async()=>{captures++;return {timestamp:new Date(time).toISOString(),data:'x'}},analyze:async()=>{calls++;return {}},onResult(){},onStop:r=>stops.push(r)})
+  loop.start();await loop.tick();time=5000;await loop.tick();assert.equal(calls,1)
+  assert.equal(loop.pause(),true);const count=captures
+  time=10000;await loop.tick();assert.equal(captures,count);assert.equal(calls,1);assert.ok(loop.snapshot().length)
+  time=36000;await loop.tick();assert.equal(loop.snapshot().length,0)
+  assert.equal(loop.resume(),true);await loop.tick();assert.equal(captures,count+1)
+  time=300000;await loop.tick();assert.equal(loop.state().running,false);assert.deepEqual(stops,['duration_limit'])
+})
+
+test('paused questions are explicit, correlated, and retain the same cost and cadence limits',async()=>{
+  const s=setup(),{id}=s.service.start({consent:true,mode:'workspace',scope:'observation',observationConsent:true})
+  s.service.interrupt(id)
+  await assert.rejects(s.service.analyze(id,input()),/observation_paused/)
+  const q=s.service.question(id,{text:'Why did it bend?',source:'voiceos'})
+  const result=await s.service.analyze(id,{...input(),answerQuestion:true})
+  assert.equal(result.questionId,q.questionId);assert.equal(result.metrics.calls,1)
+  assert.equal(s.service.latest(id,q.questionId).status,'ready')
+  s.service.resume(id);await assert.rejects(s.service.analyze(id,input()),/rate_limit/)
+  s.advance(5000);await s.service.analyze(id,input())
+  assert.equal(s.service.latest(id,q.questionId).result.questionId,q.questionId)
+  s.advance(300000);assert.throws(()=>s.service.resume(id),/expired/)
+})
+
+test('a new question suppresses the previous in-flight answer and passes question data to the executor',async()=>{
+  let release,seen
+  const executor={id:'registered',billing:'local',analyze:async data=>{seen=data;return new Promise(r=>release=r)}}
+  const service=createVisionService({executor,ledgerPath:join(mkdtempSync(join(tmpdir(),'question-')),'ledger.json')})
+  const {id}=service.start({consent:true,mode:'workspace'})
+  const first=service.question(id,{text:'What is this?'})
+  const pending=service.analyze(id,input());assert.equal(seen.question.id,first.questionId)
+  const second=service.question(id,{text:'How do I fix it?'})
+  release({text:'Old answer',presentation:presentation('Old answer','answer'),usage:{inputTokens:null,outputTokens:null},cost:{usd:null,provenance:'local'}})
+  const result=await pending;assert.equal(result.stale,true);assert.equal(result.questionId,first.questionId)
+  assert.equal(service.latest(id,first.questionId).result,null);assert.equal(service.latest(id,second.questionId).status,'pending')
+})
+
+test('output filtering hides unchanged, duplicate, stale and pre-clear responses but allows distinct questions',()=>{
+  const gate=createOutputGate(),result={observations:'Useful change',presentation:presentation('Useful change')}
+  assert.equal(gate.accept(result),true);assert.equal(gate.accept(result),false)
+  assert.equal(gate.accept({...result,presentation:presentation('','unchanged')}),false)
+  const before=gate.epoch();gate.clear()
+  assert.equal(gate.accept({...result,questionId:'q1'},before),false)
+  assert.equal(gate.accept({...result,questionId:'q1'}),true)
+  assert.equal(gate.accept({...result,questionId:'q2'}),true)
+  assert.equal(gate.accept({...result,questionId:'q3',stale:true}),false)
+})
+
+test('OpenAI uses structured concise output and explicit question data without exposing credentials in results',async()=>{
+  let request
+  const executor=createOpenAIExecutor({key:'synthetic-secret',fetchImpl:async(url,options)=>{
+    request=JSON.parse(options.body)
+    return {ok:true,json:async()=>({status:'completed',usage:{input_tokens:100,output_tokens:50},output:[{content:[{type:'output_text',text:JSON.stringify(presentation('Use a wider base.','answer'))}]}]})}
+  }})
+  const result=await executor.analyze({...input(),question:{id:'q',text:'Why does it tilt?',source:'ui',occurredAt:new Date().toISOString()}},new AbortController().signal)
+  assert.equal(request.text.format.type,'json_schema');assert.equal(request.text.format.strict,true)
+  assert.equal(JSON.parse(request.input[0].content[0].text).question.text,'Why does it tilt?')
+  assert.equal(result.presentation.text,'Use a wider base.');assert.equal(result.cost.pricingVersion,OPENAI_PRICING.pricingVersion)
+  assert.ok(!JSON.stringify(result).includes('synthetic-secret'))
+})
+
+test('document handoff needs an explicit question and VoiceOS projection omits frames and internal memory',async()=>{
+  let time=0
+  const executor={id:'registered',billing:'local',async analyze(){return {text:'Document request',presentation:{...presentation('Prepare the lesson in Quorum.','artifact_request'),artifactBrief:'Use the complete supplied notes.',memory:'private working memory'},usage:{inputTokens:null,outputTokens:null},cost:{usd:null,provenance:'local'}}}}
+  const service=createVisionService({executor,now:()=>time,ledgerPath:join(mkdtempSync(join(tmpdir(),'artifact-')),'ledger.json')})
+  const {id}=service.start({consent:true,mode:'workspace'})
+  const unasked=await service.analyze(id,input());assert.equal(unasked.artifactRequest,null);assert.equal(unasked.presentation.kind,'question')
+  time=5000;const q=service.question(id,{text:'Prepare a lesson from my notes'})
+  const result=await service.analyze(id,input());assert.equal(result.artifactRequest.questionId,q.questionId)
+  assert.equal(result.artifactRequest.requiresHostReview,true)
+  const projected=toVoiceOSResult(result);assert.equal(projected.destination,'quorum_workspace');assert.equal(projected.requestId,q.questionId)
+  assert.ok(!JSON.stringify(projected).includes('private working memory'));assert.equal(projected.frames,undefined)
 })
