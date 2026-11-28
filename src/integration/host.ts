@@ -1,0 +1,145 @@
+/**
+ * The Quorum host: wires a request through planning, the work session, agent
+ * dispatch, and the view. Every collaborator is injected (see contracts.ts).
+ */
+import type { OrchestrationPlan, WorkItem } from '../types.ts'
+import type {
+  ControlSource,
+  Dispatch,
+  HostObserver,
+  HostRun,
+  ItemResult,
+  QuorumHostOptions,
+  RequestSource,
+  Submission,
+  WorkSession,
+} from './contracts.ts'
+
+export interface QuorumHost {
+  /** Runs one request end to end. Never rejects; failures come back as a `failed` run. */
+  submit(submission: Submission): Promise<HostRun>
+  /** Cancels an active request. Returns false if it isn't running. */
+  cancel(requestId: string): boolean
+  /** Subscribes to request and control sources; returns an unsubscribe function. */
+  connect(sources: { requests?: RequestSource[]; controls?: ControlSource[] }): () => void
+  activeRequests(): string[]
+}
+
+interface ActiveRun {
+  session?: WorkSession
+  cancelled: boolean
+}
+
+export function createQuorumHost(options: QuorumHostOptions): QuorumHost {
+  const { planner, sessions, dispatch, view } = options
+  const observers = options.observers ?? []
+  const newRunId = options.newRunId ?? (() => crypto.randomUUID())
+  const active = new Map<string, ActiveRun>()
+
+  function notify<K extends keyof HostObserver>(hook: K, ...args: Parameters<NonNullable<HostObserver[K]>>) {
+    for (const observer of observers) {
+      try {
+        ;(observer[hook] as ((...a: unknown[]) => void) | undefined)?.(...args)
+      } catch {
+        // Observers must never break a run.
+      }
+    }
+  }
+
+  function finish(run: HostRun): HostRun {
+    notify('runFinished', run)
+    return run
+  }
+
+  async function submit({ request, context }: Submission): Promise<HostRun> {
+    const requestId = request.id
+    if (active.has(requestId)) {
+      return { requestId, status: 'failed', results: [], error: 'This request is already running.' }
+    }
+    const state: ActiveRun = { cancelled: false }
+    active.set(requestId, state)
+    const runId = newRunId()
+    try {
+      view?.renderRequest(request)
+      view?.renderRun?.({ requestId, runId })
+      notify('runStarted', { requestId, runId })
+
+      let plan: OrchestrationPlan
+      try {
+        const agents = (await options.agents()).filter((agent) => agent.status === 'connected')
+        if (agents.length === 0) throw new HostError('No connected agents. Register an agent first.')
+        plan = await planner.createPlan(request, agents)
+      } catch (error) {
+        const message = error instanceof HostError ? error.message : 'Planning failed.'
+        view?.renderError(new Error(message))
+        return finish({ requestId, runId, status: 'failed', results: [], error: message })
+      }
+      if (state.cancelled) return finish({ requestId, runId, status: 'cancelled', plan, results: [] })
+      view?.renderPlan(plan)
+
+      const tracked: Dispatch = (message) => {
+        view?.renderItemStatus?.(requestId, message.itemId, 'running')
+        return dispatch(message)
+      }
+      const session = sessions(plan, context ?? { transcript: request.text }, tracked)
+      state.session = session
+
+      let results: ItemResult[]
+      try {
+        results = await session.run()
+      } catch {
+        const message = 'The work session stopped unexpectedly.'
+        view?.renderError(new Error(message))
+        return finish({ requestId, runId, status: 'failed', plan, results: [], error: message })
+      }
+
+      for (const result of results) {
+        view?.renderItemStatus?.(requestId, result.itemId, result.status)
+        notify('itemFinished', requestId, result, runId)
+      }
+      const finalPlan = withStatuses(plan, results)
+      view?.renderPlan(finalPlan)
+      view?.renderResults?.(requestId, results)
+      const cancelled = state.cancelled || results.some((r) => r.status === 'cancelled')
+      return finish({ requestId, runId, status: cancelled ? 'cancelled' : 'completed', plan: finalPlan, results })
+    } finally {
+      active.delete(requestId)
+    }
+  }
+
+  function cancel(requestId: string): boolean {
+    const state = active.get(requestId)
+    if (!state) return false
+    state.cancelled = true
+    state.session?.cancel()
+    return true
+  }
+
+  function connect(sources: { requests?: RequestSource[]; controls?: ControlSource[] }): () => void {
+    const unsubscribers = [
+      ...(sources.requests ?? []).map((source) => source.onSubmission((submission) => void submit(submission))),
+      ...(sources.controls ?? []).map((source) =>
+        source.onControl((event) => {
+          if (event.kind !== 'cancel') return
+          const targets = event.requestId ? [event.requestId] : [...active.keys()]
+          for (const id of targets) cancel(id)
+        }),
+      ),
+    ]
+    return () => unsubscribers.forEach((unsubscribe) => unsubscribe())
+  }
+
+  return { submit, cancel, connect, activeRequests: () => [...active.keys()] }
+}
+
+/** Errors whose message is safe to show the user. */
+export class HostError extends Error {}
+
+/** Maps session results onto the shared WorkItem status the UI already understands. */
+function withStatuses(plan: OrchestrationPlan, results: readonly ItemResult[]): OrchestrationPlan {
+  const byId = new Map(results.map((r) => [r.itemId, r.status]))
+  return {
+    ...plan,
+    workItems: plan.workItems.map((item): WorkItem => ({ ...item, status: byId.get(item.id) === 'done' ? 'done' : 'queued' })),
+  }
+}

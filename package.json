@@ -6,11 +6,12 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit",
-    "download": "rm -f quorum-contracts.zip && zip -r quorum-contracts.zip README.md package.json package-lock.json tsconfig.json .env.example config/connections.example.json docs/plans src -x '**/.DS_Store' '.env.local' '*/.env*' '.local/*' '*/.local/*' '*.local' '*.local.*' 'secrets/*' '*/secrets/*' 'credentials/*' '*/credentials/*' '*.pem' '*.key' 'data/*' '*/data/*' 'artifacts/*' '*/artifacts/*'",
-    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts"
+    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
+    "quorum": "node --experimental-strip-types --no-warnings scripts/quorum.mjs",
+    "download": "rm -f quorum-contracts.zip && zip -r quorum-contracts.zip README.md package.json package-lock.json tsconfig.json .env.example config/connections.example.json docs/plans src scripts -x '**/.DS_Store' '.env.local' '*/.env*' '.local/*' '*/.local/*' '*.local' '*.local.*' 'secrets/*' '*/secrets/*' 'credentials/*' '*/credentials/*' '*.pem' '*.key' 'data/*' '*/data/*' 'artifacts/*' '*/artifacts/*'"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
-    "typescript": "latest"
+    "typescript": "latest",
+    "@types/node": "^22.20.7"
   }
 }
