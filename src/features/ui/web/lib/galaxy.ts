@@ -3,7 +3,7 @@ import { decisionFor, type Guardrails } from './justin'
 import type { HostItemStatus } from './host'
 import { ACCESS_SHORT, COST, QUALITY, REGISTERED, REGISTRATIONS, requiresConsent, type AccessMode, type AgentProvider, type QualityCell, type StepType } from './bernard'
 
-export type AgentStatus = 'Done' | 'Working' | 'Queued' | "Can't connect" | 'Hint only' | 'Locked' | 'Failed' | 'Blocked'
+export type AgentStatus = 'Done' | 'Working' | 'Queued' | "Can't connect" | 'Hint only' | 'Locked' | 'Failed' | 'Blocked' | 'Cancelled'
 export type OrbState = 'queued' | 'working' | 'done' | 'waiting'
 export type MarbleTexture = 'flame' | 'wave' | 'stripes' | 'disk' | 'rainbow'
 
@@ -82,6 +82,7 @@ function statusOf(agent: AgentContract | undefined, items: WorkItem[], g: Guardr
   if (agent?.status === 'offline' && items.some((w) => w.status !== 'done')) return ["Can't connect", 'queued']
   if (items.length && items.every((w) => w.status === 'done')) return ['Done', 'done']
   if (items.some((w) => host[w.id] === 'failed')) return ['Failed', 'queued']
+  if (items.some((w) => w.status !== 'done') && items.every((w) => w.status === 'done' || host[w.id] === 'cancelled')) return ['Cancelled', 'queued']
   if (items.some((w) => w.status === 'running')) return ['Working', 'working']
   const open = items.filter((w) => w.status !== 'done')
   if (open.some((w) => decisionFor(g, w.id) === 'locked')) return ['Locked', 'waiting']

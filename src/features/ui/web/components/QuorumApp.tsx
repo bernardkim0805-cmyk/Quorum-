@@ -7,7 +7,7 @@ import type { OrchestrationPlan, UserRequest } from '../../../../types'
 import type { UIRequestInput } from '../../contracts'
 import type { HostItemStatus, LiveView } from '@/lib/host'
 import { createUIIntegration } from '../../integration'
-import { agentDirectory, SAMPLE_FILES, SAMPLE_PROJECTS, startMockOrchestrator, startProjectRun, type MockRun, type ProjectFile } from '@/lib/mock'
+import { agentDirectory, PLANNING_TOKENS_ESTIMATE, SAMPLE_FILES, SAMPLE_PROJECTS, startMockOrchestrator, startProjectRun, type MockRun, type ProjectFile } from '@/lib/mock'
 import { PROJECT_ID, buildAgentBodies, colourFor, isSettled, progressOf, titleFor } from '@/lib/galaxy'
 import { NO_GUARDRAILS, checkQuiz, type Guardrails } from '@/lib/justin'
 import { CONNECTION_PROBLEMS, CONNECT_OPTIONS, REGISTRATIONS, connectAgent, displayName, presetFor, requiresConsent, type AccessMode, type ConnectOption, type StepMeta } from '@/lib/bernard'
@@ -15,6 +15,7 @@ import DetailPanel, { type Detail } from './DetailPanel'
 import RequestBar from './RequestBar'
 import Sidebar, { type ProjectSummary } from './Sidebar'
 import ConnectPanel from './ConnectPanel'
+import PlanApproval, { type ApprovedOutput } from './PlanApproval'
 import SettingsDialog from './SettingsDialog'
 import { useSettings } from '@/lib/settings'
 
@@ -47,6 +48,10 @@ interface Project {
   steps: Record<string, StepMeta>
   /** Live item states from the host (renderItemStatus); the plan alone only says done or not. */
   hostStatus: Record<string, HostItemStatus>
+  /** Plan approval (main README section 4): nothing runs until the user approves. */
+  approval: 'pending' | 'approved' | 'cancelled'
+  output?: ApprovedOutput
+  planningTokens: number
   example: boolean
 }
 
@@ -57,6 +62,8 @@ const SEEDED: Project[] = SAMPLE_PROJECTS.map((p) => ({
   plan: p.plan,
   guard: p.guard,
   hostStatus: {},
+  approval: 'approved' as const,
+  planningTokens: 0,
   steps: p.steps,
   example: true,
 }))
@@ -67,7 +74,11 @@ function summarise(p: Project): ProjectSummary {
   const colours = [...new Set(items.map((w) => w.assignedAgentId))].map((id) => colourFor(id)[1])
   let status = 'Splitting the work…'
   let tone: ProjectSummary['tone'] = 'planning'
-  if (p.plan && items.length && items.every((w) => isSettled(w, p.guard))) {
+  if (p.approval === 'pending' && p.plan) {
+    status = 'Waiting for your approval'
+  } else if (p.approval === 'cancelled') {
+    status = 'Cancelled'
+  } else if (p.plan && items.length && items.every((w) => isSettled(w, p.guard))) {
     status = 'Done'
     tone = 'done'
   } else if (p.plan) {
@@ -84,6 +95,7 @@ export default function QuorumApp() {
   const [files, setFiles] = useState<Record<string, ProjectFile[]>>(SAMPLE_FILES)
   const [connectOpen, setConnectOpen] = useState(false)
   const [connectKey, setConnectKey] = useState<string | null>(null)
+  const [approvalOpen, setApprovalOpen] = useState(true)
   // Bumped whenever an AI is connected, so everything reading the registry re-renders.
   const [registryVersion, setRegistryVersion] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -109,11 +121,12 @@ export default function QuorumApp() {
         setProjects((ps) =>
           ps.some((p) => p.id === r.id)
             ? ps
-            : [{ id: r.id, title: titleFor(r, 'New project'), request: r, plan: null, guard: NO_GUARDRAILS, steps: {}, hostStatus: {}, example: false }, ...ps],
+            : [{ id: r.id, title: titleFor(r, 'New project'), request: r, plan: null, guard: NO_GUARDRAILS, steps: {}, hostStatus: {}, approval: 'pending', planningTokens: PLANNING_TOKENS_ESTIMATE, example: false }, ...ps],
         )
         setActiveId(r.id)
         setError(null)
         setFocusedId(null)
+        setApprovalOpen(true)
       },
       renderPlan(p) {
         update(p.requestId, { plan: p })
@@ -207,6 +220,18 @@ export default function QuorumApp() {
     [activeId],
   )
 
+  const approvePlan = useCallback(
+    (output: ApprovedOutput) => {
+      runs.current.get(activeId)?.approve()
+      update(activeId, { approval: 'approved', output })
+    },
+    [activeId, update],
+  )
+  const cancelPlan = useCallback(() => {
+    runs.current.get(activeId)?.cancel()
+    update(activeId, { approval: 'cancelled' })
+  }, [activeId, update])
+
   const selectProject = useCallback((id: string) => {
     setActiveId(id)
     setFocusedId(null)
@@ -281,7 +306,7 @@ export default function QuorumApp() {
   const isSample = active.example
   const title = active.title
   const items = plan?.workItems ?? []
-  const complete = items.length > 0 && items.every((w) => isSettled(w, guard))
+  const complete = active.approval !== 'cancelled' && items.length > 0 && items.every((w) => isSettled(w, guard))
 
   const focus = useCallback((id: string | null) => {
     setFocusedId(id)
@@ -327,7 +352,10 @@ export default function QuorumApp() {
     }, 0),
   }
 
-  const projectStatus = !plan ? 'Planning' : complete ? 'Done' : `${progressOf(items)}%`
+  const pendingApproval = active.approval === 'pending' && !!plan
+  const showApproval = pendingApproval && approvalOpen && !detail && !connectOpen
+
+  const projectStatus = active.approval === 'cancelled' ? 'Cancelled' : !plan ? 'Planning' : complete ? 'Done' : `${progressOf(items)}%`
 
   return (
     <MotionConfig reducedMotion={settings.reduceMotion ? 'always' : 'user'}>
@@ -389,7 +417,7 @@ export default function QuorumApp() {
         />
 
         <AnimatePresence>
-          {!detail && !connectOpen && (
+          {!detail && !connectOpen && !showApproval && (
             <motion.button
               key="connect-btn"
               type="button"
@@ -411,6 +439,40 @@ export default function QuorumApp() {
             </motion.button>
           )}
         </AnimatePresence>
+
+        <AnimatePresence>
+          {pendingApproval && !showApproval && !detail && !connectOpen && (
+            <motion.button
+              key="review-btn"
+              type="button"
+              onClick={() => setApprovalOpen(true)}
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="fixed right-5 top-[72px] z-30 flex h-11 cursor-pointer items-center gap-2 rounded-full bg-acc pl-4 pr-4 text-[14px] font-semibold text-surface shadow-card transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
+            >
+              Review plan
+            </motion.button>
+          )}
+        </AnimatePresence>
+
+        {plan && (
+          <PlanApproval
+            key={active.id}
+            open={showApproval}
+            request={request}
+            plan={plan}
+            steps={steps}
+            preset={routing.preset}
+            files={files[activeId] ?? []}
+            planningTokens={active.planningTokens}
+            onApprove={approvePlan}
+            onCancel={cancelPlan}
+            onReconnect={openConnect}
+            onClose={() => setApprovalOpen(false)}
+          />
+        )}
 
         <ConnectPanel open={connectOpen} initialKey={connectKey} onClose={() => setConnectOpen(false)} onConnect={connect} version={registryVersion} />
 

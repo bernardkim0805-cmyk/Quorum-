@@ -40,6 +40,10 @@ export interface MockRun {
   reassign(fromAgentId: string, toAgentId: string): void
   /** The student passed this item's quiz: the guardrails now allow it, so it can run. */
   unlock(itemId: string): void
+  /** The user approved the plan: work may start (main README section 4). */
+  approve(): void
+  /** The user cancelled before or during the run: nothing further starts. */
+  cancel(): void
 }
 
 /**
@@ -47,8 +51,18 @@ export interface MockRun {
  * Items the guardrails hold back (locked, guidance-only, blocked) never run on their own;
  * a locked item runs only after `unlock`, like Justin's work session after a verified quiz pass.
  */
-function run(request: UserRequest, view: LiveView, start: WorkItem[], guard: Guardrails, rationale: string, firstDelay: number): MockRun {
+function run(
+  request: UserRequest,
+  view: LiveView,
+  start: WorkItem[],
+  guard: Guardrails,
+  rationale: string,
+  firstDelay: number,
+  awaitApproval = false,
+): MockRun {
   let items = start
+  let approved = !awaitApproval
+  let cancelled = false
   const unlocked = new Set(guard.passed)
   const plan = (): OrchestrationPlan => ({ requestId: request.id, rationale, workItems: items })
   // Held by the guardrails, or its agent can't be reached right now (it resumes once reconnected).
@@ -70,8 +84,11 @@ function run(request: UserRequest, view: LiveView, start: WorkItem[], guard: Gua
     view.renderPlan(plan())
     reportHeld()
   }, firstDelay)
+  // A step can start only once every step it depends on is done.
+  const ready = (w: WorkItem) => (w.dependsOn ?? []).every((d) => items.find((x) => x.id === d)?.status === 'done')
   const tick = setInterval(() => {
-    const next = items.findIndex((w) => w.status !== 'done' && !held(w))
+    if (!approved || cancelled) return
+    const next = items.findIndex((w) => w.status !== 'done' && !held(w) && (w.status === 'running' || ready(w)))
     if (next < 0) return reportHeld()
     items = items.map((w, i) => (i === next ? { ...w, status: w.status === 'queued' ? 'running' : 'done' } : w))
     view.renderItemStatus?.(request.id, items[next].id, items[next].status === 'done' ? 'done' : 'running')
@@ -90,17 +107,30 @@ function run(request: UserRequest, view: LiveView, start: WorkItem[], guard: Gua
     unlock(itemId) {
       unlocked.add(itemId)
     },
+    approve() {
+      if (!cancelled) approved = true
+    },
+    cancel() {
+      cancelled = true
+      clearTimeout(first)
+      clearInterval(tick)
+      for (const w of items) if (w.status !== 'done') view.renderItemStatus?.(request.id, w.id, 'cancelled')
+    },
   }
 }
 
 // ---------- new requests ----------
 
-const TEMPLATE: Array<Omit<WorkItem, 'id' | 'status'> & { step: StepMeta }> = [
-  { title: 'Plan the work', description: 'Split the request into steps and route each one.', assignedAgentId: 'claude-code', estimatedTokens: 2000, step: { stepType: 'plan', difficulty: 2, wave: 1, estCostUsd: 0.03 } },
-  { title: 'Build the interface', description: 'Screens and components for the request.', assignedAgentId: 'codex', estimatedTokens: 4500, step: { stepType: 'code', difficulty: 2, wave: 2, estCostUsd: 0.07 } },
-  { title: 'Build the data layer', description: 'Storage and logic behind the interface.', assignedAgentId: 'gemini', estimatedTokens: 3500, step: { stepType: 'code', difficulty: 1, wave: 2, estCostUsd: 0.03 } },
-  { title: 'Write the README', description: 'Summarise how to run and use the project.', assignedAgentId: 'local-model', estimatedTokens: 1200, step: { stepType: 'summarize', difficulty: 1, wave: 3, estCostUsd: 0 } },
+/** `deps` are indexes into this list; they become WorkItem.dependsOn ids (main's shared types). */
+const TEMPLATE: Array<Omit<WorkItem, 'id' | 'status' | 'dependsOn'> & { step: StepMeta; deps: number[] }> = [
+  { title: 'Plan the work', description: 'Split the request into steps and route each one.', assignedAgentId: 'claude-code', estimatedTokens: 2000, deps: [], step: { stepType: 'plan', difficulty: 2, wave: 1, estCostUsd: 0.03 } },
+  { title: 'Build the interface', description: 'Screens and components for the request.', assignedAgentId: 'codex', estimatedTokens: 4500, deps: [0], step: { stepType: 'code', difficulty: 2, wave: 2, estCostUsd: 0.07 } },
+  { title: 'Build the data layer', description: 'Storage and logic behind the interface.', assignedAgentId: 'gemini', estimatedTokens: 3500, deps: [0], step: { stepType: 'code', difficulty: 1, wave: 2, estCostUsd: 0.03 } },
+  { title: 'Write the README', description: 'Summarise how to run and use the project.', assignedAgentId: 'local-model', estimatedTokens: 1200, deps: [1, 2], step: { stepType: 'summarize', difficulty: 1, wave: 3, estCostUsd: 0 } },
 ]
+
+/** A rough stand-in for the tokens the planner itself used; real runs report actual usage. */
+export const PLANNING_TOKENS_ESTIMATE = 1200
 
 /**
  * New requests have no reviewed quizzes yet (only the host can supply those), so every step is
@@ -109,10 +139,17 @@ const TEMPLATE: Array<Omit<WorkItem, 'id' | 'status'> & { step: StepMeta }> = [
 export function startMockOrchestrator(request: UserRequest, view: LiveView): { run: MockRun; guard: Guardrails; steps: Record<string, StepMeta> } {
   const n = Math.max(2, Math.min(TEMPLATE.length, request.preferences.maxParallelAgents))
   const picked = TEMPLATE.slice(0, n)
-  const items: WorkItem[] = picked.map(({ step: _step, ...t }, i) => ({ ...t, id: `${request.id}_${i}`, status: 'queued' }))
+  const id = (i: number) => `${request.id}_${i}`
+  const items: WorkItem[] = picked.map(({ step: _step, deps, ...t }, i) => ({
+    ...t,
+    id: id(i),
+    status: 'queued',
+    dependsOn: deps.filter((d) => d < picked.length).map(id),
+  }))
   const steps = Object.fromEntries(picked.map((t, i) => [`${request.id}_${i}`, t.step]))
   const rationale = `${n} agents share the work, each on the step it scores best at.`
-  return { run: run(request, view, items, NO_GUARDRAILS, rationale, 900), guard: NO_GUARDRAILS, steps }
+  // New plans wait for the user's approval before any agent starts.
+  return { run: run(request, view, items, NO_GUARDRAILS, rationale, 900, true), guard: NO_GUARDRAILS, steps }
 }
 
 // ---------- the project list ----------
