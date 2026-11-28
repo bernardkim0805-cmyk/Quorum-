@@ -1,0 +1,142 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import vm from 'node:vm'
+import { createVisionService, validateInput, LIMITS } from '../src/features/camera/core.mjs'
+import { createLocalExecutor, createOpenAIExecutor, OPENAI_PRICING } from '../src/features/camera/executors.mjs'
+import { createGestureGate } from '../src/features/camera/gestures.mjs'
+// Minimal JPEG header for validator tests only; provider calls are injected.
+const jpeg = Buffer.from([255,216,255,192,0,17,8,0,64,0,64,3,1,17,0,2,17,0,3,17,0,255,217])
+const input = () => ({ mode: 'workspace', goal: 'Check this project', history: '', frames: [{ timestamp: new Date().toISOString(), data: 'data:image/jpeg;base64,' + jpeg.toString('base64') }] })
+function setup(fetchImpl = async () => ({ ok: true, json: async () => ({ status: 'completed', usage: { input_tokens: 100, output_tokens: 50 }, output: [{ content: [{ type: 'output_text', text: 'A visible structure. Check its support.' }] }] }) })) {
+  let time = 0
+  const ledgerPath = join(mkdtempSync(join(tmpdir(), 'quorum-camera-test-')), 'ledger.json')
+  return { service: createVisionService({ executor: createOpenAIExecutor({key:'synthetic',fetchImpl}), ledgerPath, now: () => time }), advance: n => time += n, ledgerPath }
+}
+test('consent and Learning mode fail closed before provider access', async () => {
+  const { service } = setup(() => assert.fail('No outbound call allowed'))
+  assert.throws(() => service.start({ mode: 'workspace', consent: false }), /consent/)
+  assert.throws(() => service.start({ mode: 'learning', consent: true }), /learning/)
+  assert.throws(() => validateInput({ ...input(), mode: 'learning' }), /learning/)
+})
+test('only bounded JPEG data accepted; URLs and oversized dimensions rejected', () => {
+  assert.throws(() => validateInput({ ...input(), frames: [{ timestamp: new Date().toISOString(), data: 'https://example.com/private' }] }), /frame/)
+  const b = Buffer.from(jpeg); b.writeUInt16BE(4096, 9)
+  assert.throws(() => validateInput({ ...input(), frames: [{ timestamp: new Date().toISOString(), data: 'data:image/jpeg;base64,' + b.toString('base64') }] }), /dimensions/)
+})
+test('usage, cadence, session expiration and stop are enforced', async () => {
+  const { service, advance } = setup(), { id } = service.start({ mode: 'workspace', consent: true })
+  const result = await service.analyze(id, input())
+  assert.equal(result.metrics.costUsd, 0.00035)
+  assert.equal(result.metrics.costProvenance, 'list_price_estimate')
+  assert.equal(result.metrics.pricingVersion, OPENAI_PRICING.pricingVersion)
+  await assert.rejects(service.analyze(id, input()), /rate_limit/)
+  advance(LIMITS.durationMs)
+  await assert.rejects(service.analyze(id, input()), /expired/)
+  service.stop(id)
+})
+test('held gesture emits once; brief tracking loss does not repeat; release rearms', () => {
+  const events = [], gate = createGestureGate(e => events.push(e))
+  for (let t = 0; t < 2000; t += 80) gate('thumbs_up', .95, t)
+  assert.equal(events.length, 1)
+  gate('', 0, 2000); gate('thumbs_up', .95, 2080); gate('thumbs_up', .95, 2240)
+  assert.equal(events.length, 1)
+  gate('', 0, 2400); gate('', 0, 2720); gate('thumbs_up', .95, 2800); gate('thumbs_up', .95, 2960)
+  assert.equal(events.length, 2)
+})
+test('unknown failed attempts retain budget across restart and stop paid calls', async () => {
+  let calls = 0
+  const s = setup(async () => { calls++; throw Error('secret provider body') })
+  const { id } = s.service.start({ consent: true, mode: 'workspace' })
+  for (let i = 0; i < 10; i++) { await assert.rejects(s.service.analyze(id, input()), /unavailable/); s.advance(5000) }
+  await assert.rejects(s.service.analyze(id, input()), /budget/)
+  assert.equal(calls, 10)
+  assert.ok(Math.abs(JSON.parse(readFileSync(s.ledgerPath)).reservedOrSpentUsd - .5) < .00001)
+  const resumed = createVisionService({ executor: createOpenAIExecutor({ key:'synthetic', fetchImpl:async () => { throw Error() } }), ledgerPath: s.ledgerPath })
+  assert.ok(resumed.start({ consent: true, mode: 'workspace' }).id)
+})
+test('stop aborts in-flight requests and prevents late output', async () => {
+  let release
+  const s = setup(async () => new Promise(resolve => { release = resolve }))
+  const { id } = s.service.start({ consent: true, mode: 'workspace' })
+  const pending = s.service.analyze(id, input()); s.service.stop(id)
+  release({ ok: true, json: async () => ({ status: 'completed', output: [] }) })
+  await assert.rejects(pending, /cancelled/)
+})
+
+test('three frames rejected before executor invocation', async () => {
+  const data = input(); data.frames = [data.frames[0], data.frames[0], data.frames[0]]
+  assert.throws(() => validateInput(data), /invalid_frames/)
+})
+
+test('service uses injected executor and never fetches a provider', async () => {
+  const oldFetch = globalThis.fetch; globalThis.fetch = () => assert.fail('Service must not fetch')
+  let calls = 0
+  try {
+    const executor = { id:'registered-vision-42', billing:'local', async analyze(data, signal) { calls++; assert.equal(data.frames.length, 1); assert.ok(signal instanceof AbortSignal); return {text:'Visible project',usage:{inputTokens:null,outputTokens:null},cost:{usd:null,provenance:'local'}} } }
+    const service = createVisionService({ executor, ledgerPath:join(mkdtempSync(join(tmpdir(),'quorum-inject-')),'ledger.json') })
+    const {id} = service.start({consent:true,mode:'workspace'})
+    assert.equal(calls,0)
+    const result = await service.analyze(id,input())
+    assert.equal(calls,1); assert.equal(result.executorId,executor.id); assert.equal(result.metrics.costProvenance,'local'); assert.equal(result.metrics.costUsd,null); assert.equal(result.metrics.sessionUsd,0)
+  } finally { globalThis.fetch = oldFetch }
+})
+
+test('local executor fails without automatic OpenAI fallback and rejects nonlocal endpoints', async () => {
+  assert.throws(() => createLocalExecutor({baseUrl:'https://example.com'}), /local_url_invalid/)
+  assert.throws(() => createLocalExecutor({baseUrl:'http://user:password@127.0.0.1'}), /local_url_invalid/)
+  const seen = []
+  const executor = createLocalExecutor({model:'test-vision',fetchImpl:async url => {seen.push(String(url)); throw Error('offline')}})
+  const service = createVisionService({executor,ledgerPath:join(mkdtempSync(join(tmpdir(),'quorum-local-')),'ledger.json')})
+  const {id} = service.start({consent:true,mode:'workspace'})
+  await assert.rejects(service.analyze(id,input()),/provider_unavailable/)
+  assert.deepEqual(seen,['http://127.0.0.1:11434/api/show'])
+})
+
+test('local vision uses base64 images, reports local cost, and honors cancellation signal', async () => {
+  const controller = new AbortController(), seen = []
+  const executor = createLocalExecutor({model:'installed-vision',fetchImpl:async(url,options)=>{
+    assert.equal(options.signal,controller.signal); assert.equal(options.redirect,'error'); seen.push(JSON.parse(options.body))
+    return {ok:true,json:async()=>String(url).endsWith('/api/show')?{capabilities:['vision']}:{done:true,message:{content:'An object'},prompt_eval_count:17,eval_count:5}}
+  }})
+  const r = await executor.analyze(input(),controller.signal)
+  assert.equal(seen[1].messages[1].images.length,1)
+  assert.equal(r.cost.provenance,'local'); assert.equal(r.cost.usd,null); assert.equal(r.usage.inputTokens,17)
+})
+
+test('local adapter rejects nonvision and cloud-backed model metadata before image submission', async () => {
+  for (const info of [{capabilities:['completion']},{capabilities:['vision'],remote_host:'https://ollama.com'}]) {
+    let calls=0
+    const executor=createLocalExecutor({model:'test',fetchImpl:async()=>{calls++;return {ok:true,json:async()=>info}}})
+    await assert.rejects(executor.analyze(input(),new AbortController().signal),/local_vision_required/)
+    assert.equal(calls,1)
+  }
+})
+
+test('browser timers and upload send no frames; one Analyze click sends once and releases upload', async () => {
+  const source = readFileSync(new URL('../dev/camera/app.mjs', import.meta.url), 'utf8').replace(/^import .*\n/gm, '')
+  const elements = new Map(), timers = [], requests = []
+  function element(id) {
+    if (!elements.has(id)) elements.set(id, {value:id === 'goal' ? 'Check project' : 'local',checked:true,files:[{size:10}],hidden:false,srcObject:null,querySelector:()=>({disabled:false}),removeAttribute(){},getContext:()=>({drawImage(){}}),toDataURL:()=>input().frames[0].data})
+    return elements.get(id)
+  }
+  const context = vm.createContext({console,performance,CustomEvent:class{},window:{dispatchEvent(){},addEventListener(){}},document:{getElementById:element,addEventListener(){},createElement:()=>element('canvas')},createImageBitmap:async()=>({width:64,height:64,close(){}}),setInterval:fn=>timers.push(fn),createGestureGate:()=>()=>{},createBrowserCamera:()=>({async start(){element('preview').srcObject={}},stop(){element('preview').srcObject=null},async capture(){return {timestamp:new Date().toISOString(),previewUrl:input().frames[0].data}}}),fetch:async(path,options)=>{
+    if(path === '/config') return {json:async()=>({configured:true,csrf:'test'})}
+    const data=JSON.parse(options.body);requests.push({path,data})
+    return {ok:true,json:async()=>path === '/session'?{id:'test-session'}:path === '/analyze'?{observations:'Visible object',uncertainty:'Uncertain',metrics:{calls:1,costUsd:null,costProvenance:'local',latencyMs:1,framesSent:1}}:{stopped:true}}
+  }})
+  await vm.runInContext('(async()=>{'+source+'})()',context)
+  await element('open').onclick()
+  for(let i=0;i<20;i++) for(const timer of timers) await timer()
+  assert.equal(requests.filter(r=>r.path==='/analyze').length,0)
+  await element('upload').onchange()
+  assert.equal(requests.filter(r=>r.path==='/analyze').length,0)
+  await element('analyze').onclick()
+  assert.equal(requests.filter(r=>r.path==='/analyze').length,1)
+  assert.equal(requests.find(r=>r.path==='/analyze').data.frames.length,1)
+  assert.equal(element('still').hidden,true)
+  for(let i=0;i<20;i++) for(const timer of timers) await timer()
+  assert.equal(requests.filter(r=>r.path==='/analyze').length,1)
+})
