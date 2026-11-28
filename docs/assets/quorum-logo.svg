@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="160 160 800 800" width="800" height="800" role="img" aria-labelledby="title">
+  <title id="title">Quorum</title>
+  <rect x="160" y="160" width="800" height="800" rx="182" fill="#17181C"/>
+  <circle cx="560" cy="428" r="120" fill="#FFFFFF"/>
+  <circle cx="422" cy="658" r="120" fill="#FFFFFF"/>
+  <circle cx="699" cy="658" r="120" fill="#FFFFFF"/>
+</svg>

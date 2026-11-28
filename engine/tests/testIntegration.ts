@@ -227,3 +227,16 @@ test("a cancelled request never starts planning", async () => {
   await assert.rejects(prepareTask("No calls", weights, { agents: [agent("a")], adapters: { cli: adapter(calls) }, signal: controller.signal }), /cancelled/);
   assert.deepEqual(calls, []);
 });
+
+test("the per-run parallelism setting reaches the existing wave runner", async () => {
+  let active = 0, maximum = 0;
+  const measured: Adapter = { kind: "cli", async call(r) {
+    if (r.systemPrompt.startsWith("You split")) return success(JSON.stringify({ steps: [step, { ...step, id: "s2" }] }));
+    active++; maximum = Math.max(maximum, active);
+    await new Promise((resolve) => setImmediate(resolve));
+    active--; return success(answer);
+  } };
+  const result = await runTask("Sequential limit", weights, undefined, { agents: [agent("a")], adapters: { cli: measured }, maxParallelAgents: 1, executionApproved: true });
+  assert.equal(result.status, "completed");
+  assert.equal(maximum, 1);
+});

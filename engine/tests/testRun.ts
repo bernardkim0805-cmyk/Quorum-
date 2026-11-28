@@ -26,6 +26,16 @@ function asCandidate(name: string) {
 const REAL = process.env.RUN_REAL === "true";
 const BALANCED: Weights = { quality: 0.4, cost: 0.4, speed: 0.2 };
 
+// Put a setting back; one that was never set is deleted (assigning undefined
+// to process.env would store the string "undefined").
+function restoreEnv(saved: NodeJS.ProcessEnv, name: string) {
+  if (saved[name] === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = saved[name];
+  }
+}
+
 let failures = 0;
 
 function check(name: string, ok: boolean, detail: string) {
@@ -97,7 +107,7 @@ async function main() {
       input.trim().endsWith("YOUR STEP: " + plan[3].description),
     ""
   );
-  if (savedEnv.MAX_DEP_CHARS === undefined) delete process.env.MAX_DEP_CHARS; else process.env.MAX_DEP_CHARS = savedEnv.MAX_DEP_CHARS;
+  restoreEnv(savedEnv, "MAX_DEP_CHARS");
 
   // pickBackup, full table so the answer is fixed
   process.env.PROVIDERS = "google,openai,groq";
@@ -108,7 +118,7 @@ async function main() {
   const neon = asCandidate("gemini-4-neon");
   const weaker = pickBackup(plan[3], neon, "short input");
   check("backup: none as good -> best remaining", weaker !== null && weaker.free, weaker ? weaker.name + " q" + weaker.quality.check : "none");
-  if (savedEnv.FREE_ONLY === undefined) delete process.env.FREE_ONLY; else process.env.FREE_ONLY = savedEnv.FREE_ONLY;
+  restoreEnv(savedEnv, "FREE_ONLY");
   check("backup: prefers a different provider", backup !== null && backup.provider !== oss20.provider, oss20.provider + " -> " + (backup ? backup.provider : "none"));
   const luna = asCandidate("gpt-6-luna");
   const lunaBackup = pickBackup(plan[0], luna, "short input");
@@ -116,7 +126,7 @@ async function main() {
   process.env.PROVIDERS = "openai";
   const onlyOpenai = pickBackup(plan[0], luna, "short input");
   check("backup: only one provider on -> same provider is fine", onlyOpenai !== null && onlyOpenai.provider === "openai" && onlyOpenai.name !== "gpt-6-luna", onlyOpenai ? onlyOpenai.name : "none");
-  if (savedEnv.PROVIDERS === undefined) delete process.env.PROVIDERS; else process.env.PROVIDERS = savedEnv.PROVIDERS;
+  restoreEnv(savedEnv, "PROVIDERS");
 
   console.log("");
   console.log("--- runPlan, mock ---");
@@ -157,7 +167,7 @@ async function main() {
   process.env.MAX_PARALLEL = "1";
   const serial = await runPlan(plan, "Teach me photosynthesis", BALANCED);
   check("MAX_PARALLEL=1: still 3 waves, all done", serial.waves === 3 && serial.reports.every((r) => r.status === "done"), "");
-  if (savedEnv.MAX_PARALLEL === undefined) delete process.env.MAX_PARALLEL; else process.env.MAX_PARALLEL = savedEnv.MAX_PARALLEL;
+  restoreEnv(savedEnv, "MAX_PARALLEL");
 
   // budget: wave 1 spends more than the cap, so no wave 2
   process.env.MAX_BUDGET_USD = "0.0000001";
@@ -165,7 +175,7 @@ async function main() {
   const skipped = broke.reports.filter((r) => r.error !== null && r.error.includes("budget"));
   check("budget: stops after wave 1", broke.stoppedForBudget && broke.waves === 1, "waves=" + broke.waves);
   check("budget: s2, s3, s4 marked failed with the reason", skipped.length === 3, skipped.length > 0 ? skipped[0].error! : "");
-  if (savedEnv.MAX_BUDGET_USD === undefined) delete process.env.MAX_BUDGET_USD; else process.env.MAX_BUDGET_USD = savedEnv.MAX_BUDGET_USD;
+  restoreEnv(savedEnv, "MAX_BUDGET_USD");
 
   // a listener that throws must not break the run
   const tough = await runPlan(plan, "Teach me photosynthesis", BALANCED, () => {

@@ -436,7 +436,7 @@ export async function runPlan(
   let spent = 0;
   let waves = 0;
   let stoppedForBudget = false;
-  const groupSize = maxParallel();
+  const groupSize = context.maxParallelAgents ?? maxParallel();
 
   // A teammate's callback must never crash the engine.
   function tellListener(report: StepReport) {

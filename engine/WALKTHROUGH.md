@@ -73,3 +73,9 @@ The examples below are small Python/Racket parallels, not additional implementat
 The existing picker/runner tests now delete originally absent environment variables during restoration. Assigning JavaScript `undefined` to `process.env` creates the string `"undefined"`, which incorrectly disables fixtures. Python parallel: `os.environ.pop(key, None)`; Racket parallel: `(putenv key #f)`. No routing expectation was weakened.
 
 Type checking, all 16 integration cases, and the existing picker/cascade/runner/receipt suites pass offline. A separate synthetic round trip sends the actual TypeScript feedback command into the existing Python learner; it is not real model-quality evidence. Wrapper/splitter live-provider tests and actual signed-in connections remain outside this offline validation.
+
+## Desktop parallelism and refreshed handoff tests
+
+`prepareTask` accepts a per-request integer `maxParallelAgents` from 1 through 32 and copies it into `newRunContext`. `runPlan` uses that value for its existing wave group size, falling back to the environment setting. Selection, scoring, and dependencies stay unchanged. Python parallel: `group_size = context.max_parallel_agents or default_size`. Racket parallel: `(define group-size (or (context-max-parallel context) default-size))`.
+
+In `tests/testAgents.ts`, `recording` declares its mocked adapter read-only because it records calls without external writes. Python parallel: `adapter.effects = "read-only"`; Racket parallel: `(hash 'effects 'read-only)`. The test `main` explicitly authorizes its fixture runs, enables the comparison experiment only where that experiment is asserted, and expects the additional execution/quality status fields. Python parallel: `run_task(..., execution_approved=True)`; Racket parallel: `(run-task task #:execution-approved #t)`. These changes adapt Sharvesh's handoff tests to the existing approval boundary; they do not authorize real user runs.

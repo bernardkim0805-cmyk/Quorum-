@@ -17,7 +17,7 @@ npm ci
 MOCK_AI=true RUN_REAL=false npm run test:offline
 ```
 
-This runs type checking, 16 integration regressions, and the existing picker/cascade/runner/receipt suites without provider calls. Wrapper and splitter suites contain live-provider checks and are not included. Integration tests stub network access. Real connections still need explicit end-to-end verification.
+This runs type checking, 17 integration regressions, and the existing picker/cascade/runner/receipt suites without provider calls. Wrapper and splitter suites contain live-provider checks and are not included. Integration tests stub network access. Real connections still need explicit end-to-end verification.
 
 ## User connections and approval
 
@@ -100,3 +100,7 @@ Quality snapshots remain shadow-only. Fractional EMA checking semantics and mode
 - **Codex:** consumes attributed observations and evaluates learning candidates in shadow mode.
 
 Shared document versioning, external document connectors, PDF/Word rendering, question/permission UI, camera integration, and deployment are separate services; this engine change does not implement them. See [WALKTHROUGH.md](WALKTHROUGH.md) for function-level explanations with Python/Racket parallels.
+
+## Upstream handoff
+
+Sharvesh’s [connected-agent handoff](AGENTS-README.md) and `npm run test:agents` are included. This README describes the integrated host approval, cancellation, and connection behavior; the handoff records the earlier routing-layer integration. Algorithm ownership remains with Sharvesh.

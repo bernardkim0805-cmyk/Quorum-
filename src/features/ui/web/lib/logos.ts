@@ -5,8 +5,12 @@
 // clean initials badge in the agent's colour instead.
 import { REGISTRATIONS } from './bernard'
 
-/** e.g. { claude: '/logos/claude.svg', codex: '/logos/codex.svg' }. Empty means initials badges. */
-export const LOGO_FILES: Record<string, string> = {}
+/** Logo key → file in public/logos (see public/logos/SOURCE.md). Keys not listed show initials. */
+export const LOGO_FILES: Record<string, string> = {
+  claude: '/logos/claude.svg',
+  gemini: '/logos/googlegemini.svg',
+  ollama: '/logos/ollama.svg',
+}
 
 /** The logo slot an agent uses: by provider, and by model for custom APIs and local models. */
 export function logoKeyFor(agentId: string): string {

@@ -8,6 +8,7 @@ const repoRoot = path.resolve(process.cwd(), "../../../..");
 const nextConfig: NextConfig = {
   // keep the dev badge off the projector during live demos
   devIndicators: false,
+  output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
   outputFileTracingRoot: repoRoot,

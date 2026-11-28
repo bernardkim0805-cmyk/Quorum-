@@ -13,7 +13,9 @@
     "test:receipt": "tsx tests/testReceipt.ts",
     "check": "tsc --noEmit",
     "test:integration": "tsx --test tests/testIntegration.ts",
-    "test:offline": "npm run check && npm run test:integration && npm run test:pick && npm run test:cascade && npm run test:run && npm run test:receipt"
+    "test:offline": "npm run check && npm run test:integration && npm run test:agents && npm run test:pick && npm run test:cascade && npm run test:run && npm run test:receipt",
+    "build": "tsc -p tsconfig.build.json",
+    "test:agents": "tsx tests/testAgents.ts"
   },
   "keywords": [],
   "author": "",

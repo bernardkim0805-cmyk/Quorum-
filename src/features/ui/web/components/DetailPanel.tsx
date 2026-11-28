@@ -8,6 +8,7 @@ import { decisionFor, type GuardDecision, type Guardrails, type SessionPolicy } 
 import { HOST_STATUS_LABEL, HOST_STATUS_NOTE, type HostItemStatus } from '@/lib/host'
 import LockIcon from './LockIcon'
 import { headmasterOptions, type Headmaster } from '@/lib/headmaster'
+import { IS_DESKTOP } from '@/lib/desktop-client'
 import { ACCESS_LONG, STEP_TYPES, formatUsd, qualityBar, weightsLabel, type QualityCell, type RoutingPreset, type StepMeta, type StepType } from '@/lib/bernard'
 
 type Detail =
@@ -153,7 +154,7 @@ function WorkList({
               </p>
             )}
             <p className="mt-1 text-[12px] text-dim tabular-nums">
-              ~{formatTokens(w.estimatedTokens)} tokens{showCost && steps[w.id] ? ` · est. ${formatUsd(steps[w.id].estCostUsd)}` : ''}
+              ~{formatTokens(w.estimatedTokens)} tokens{!IS_DESKTOP && showCost && steps[w.id] ? ` · est. ${formatUsd(steps[w.id].estCostUsd)}` : ''}
             </p>
           </li>
         )
@@ -336,7 +337,7 @@ function Body({
         <Row label="Routing preset" value={routing.preset} />
         <p className="-mt-1 pb-2 text-right text-[12px] text-dim tabular-nums">{weightsLabel(routing.preset)}</p>
         <Row label="Est. tokens" value={formatTokens(tokens)} />
-        <Row label="Est. API spend" value={formatUsd(routing.apiSpendUsd)} />
+        <Row label="Est. API spend" value={IS_DESKTOP ? 'Provider-dependent' : formatUsd(routing.apiSpendUsd)} />
         {d.request && <Row label="Started" value={timeAgo(d.request.createdAt)} />}
         <BackButton onBack={onBack} isSample={isSample} />
       </>

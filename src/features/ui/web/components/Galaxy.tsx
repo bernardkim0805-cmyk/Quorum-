@@ -162,14 +162,31 @@ function useLogoTexture(logo: { key: string; initials: string; colour: string })
     }
     badge()
 
-    // A listed brand file replaces the badge once it loads.
+    // A listed brand icon replaces the initials: drawn white on the same coloured disc.
     const src = LOGO_FILES[logo.key]
     if (src) {
       const img = new Image()
       img.onload = () => {
-        g.clearRect(0, 0, size, size)
-        const s = Math.min(size / img.width, size / img.height) * 0.86
-        g.drawImage(img, (size - img.width * s) / 2, (size - img.height * s) / 2, img.width * s, img.height * s)
+        const glyph = document.createElement('canvas')
+        glyph.width = glyph.height = size
+        const gg = glyph.getContext('2d')!
+        const box = size * 0.5
+        gg.drawImage(img, (size - box) / 2, (size - box) / 2, box, box)
+        gg.globalCompositeOperation = 'source-in' // keep the icon's shape, paint it white
+        gg.fillStyle = '#ffffff'
+        gg.fillRect(0, 0, size, size)
+        badge()
+        // clear the initials, then lay the white icon on the disc
+        const base = new THREE.Color(logo.colour)
+        const deep = base.clone().multiplyScalar(0.62)
+        const grad = g.createLinearGradient(0, 0, size, size)
+        grad.addColorStop(0, `#${base.getHexString()}`)
+        grad.addColorStop(1, `#${deep.getHexString()}`)
+        g.fillStyle = grad
+        g.beginPath()
+        g.arc(size / 2, size / 2, size * 0.4, 0, Math.PI * 2)
+        g.fill()
+        g.drawImage(glyph, 0, 0)
         tex.needsUpdate = true
       }
       img.src = src

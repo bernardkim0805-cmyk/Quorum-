@@ -147,3 +147,6 @@ body {
     backdrop-filter: none;
   }
 }
+
+/* Packaged desktop builds use the local system font and never fetch fonts. */
+:root { --font-inter: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }

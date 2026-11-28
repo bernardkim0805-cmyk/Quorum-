@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef } from 'react'
 import type { OrchestrationPlan } from '../../../../types'
+import { IS_DESKTOP } from '@/lib/desktop-client'
 import { REGISTRATIONS, displayName, formatUsd, requiresConsent, type StepMeta } from '@/lib/bernard'
 import { colourFor, formatTokens } from '@/lib/galaxy'
 import type { Headmaster } from '@/lib/headmaster'
@@ -133,7 +134,7 @@ export default function WorkDivision({
                 </div>
                 <p className="mt-1 text-[13px] leading-snug text-ink">{s.titles.join(', ')}</p>
                 <p className="mt-1 text-[12px] text-dim tabular-nums">
-                  {s.stepTypes.join(' · ')} · ~{formatTokens(s.tokens)} tokens · {s.costUsd !== null ? `est. ${formatUsd(s.costUsd)}` : s.costLabel}
+                  {s.stepTypes.join(' · ')} · ~{formatTokens(s.tokens)} tokens · {!IS_DESKTOP && s.costUsd !== null ? `est. ${formatUsd(s.costUsd)}` : s.costLabel}
                 </p>
               </li>
             ))}
@@ -174,7 +175,7 @@ export default function WorkDivision({
             </div>
             <div className="flex justify-between border-t border-line py-2">
               <dt className="text-dim">API spend</dt>
-              <dd className="font-medium tabular-nums">est. {formatUsd(apiSpend)}</dd>
+              <dd className="font-medium tabular-nums">{IS_DESKTOP ? 'Provider-dependent' : `est. ${formatUsd(apiSpend)}`}</dd>
             </div>
           </dl>
           <p className="mt-2 text-[12px] text-dim">These are the plan’s estimates. Actual usage replaces them once agents report it.</p>
