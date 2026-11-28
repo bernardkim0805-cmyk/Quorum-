@@ -495,7 +495,7 @@ export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, proje
   const showTether = !!gate && !gate.passed && !!gate.gateAgentId && !!gate.lockedAgentId && gate.gateAgentId !== gate.lockedAgentId
   const items = [
     { id: PROJECT_ID, name: HUB_NAME, role: 'hub', sub: projectStatus, colour: HUB_DOT },
-    ...agents.map((a) => ({ id: a.id, name: a.model, role: a.name, sub: a.status, colour: a.c2 })),
+    ...agents.map((a) => ({ id: a.id, name: a.name, role: a.accessShort, sub: a.status, colour: a.c2 })),
   ]
 
   return (

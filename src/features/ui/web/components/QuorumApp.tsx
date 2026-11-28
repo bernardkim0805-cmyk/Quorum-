@@ -11,6 +11,7 @@ import {
   SAMPLE_GATE,
   SAMPLE_PLAN,
   SAMPLE_REQUEST,
+  SAMPLE_STEPS,
   SAMPLE_TITLE,
   startMockOrchestrator,
   startSampleRun,
@@ -18,6 +19,7 @@ import {
   type MockRun,
 } from '@/lib/mock'
 import { PROJECT_ID, buildAgentBodies, gateState, progressOf, titleFor } from '@/lib/galaxy'
+import { REGISTRATIONS, presetFor, requiresConsent, type StepMeta } from '@/lib/bernard'
 import DetailPanel, { type Detail } from './DetailPanel'
 import LockIcon, { ArrowIcon } from './LockIcon'
 import RequestBar from './RequestBar'
@@ -44,6 +46,7 @@ export default function QuorumApp() {
   const [request, setRequest] = useState<UserRequest | null>(SAMPLE_REQUEST)
   const [plan, setPlan] = useState<OrchestrationPlan | null>(SAMPLE_PLAN)
   const [gate, setGate] = useState<LearnGate | null>(SAMPLE_GATE)
+  const [steps, setSteps] = useState<Record<string, StepMeta>>(SAMPLE_STEPS)
   const [error, setError] = useState<string | null>(null)
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const [explored, setExplored] = useState(false)
@@ -81,6 +84,7 @@ export default function QuorumApp() {
           const started = startMockOrchestrator(r, view)
           runRef.current = started.run
           setGate(started.gate)
+          setSteps(started.steps)
         },
       }),
     [view],
@@ -132,6 +136,16 @@ export default function QuorumApp() {
   else if (focusedId) {
     const index = agents.findIndex((a) => a.id === focusedId)
     if (index >= 0) detail = { kind: 'agent', agent: agents[index], index, total: agents.length }
+  }
+
+  // Only API-key agents spend money per token; subscription, free-tier and local agents are already paid for.
+  const routing = {
+    steps,
+    preset: presetFor(request?.preferences.preference ?? 'balanced'),
+    apiSpendUsd: items.reduce((sum, w) => {
+      const reg = REGISTRATIONS[w.assignedAgentId]
+      return reg && requiresConsent(reg.mode) ? sum + (steps[w.id]?.estCostUsd ?? 0) : sum
+    }, 0),
   }
 
   const projectStatus = !plan ? 'Planning' : complete ? 'Done' : `${progressOf(items)}%`
@@ -213,7 +227,7 @@ export default function QuorumApp() {
           complete={complete}
         />
 
-        <DetailPanel detail={detail} onBack={() => setFocusedId(null)} isSample={isSample} gate={g} onPassGate={passGate} />
+        <DetailPanel detail={detail} onBack={() => setFocusedId(null)} isSample={isSample} gate={g} onPassGate={passGate} routing={routing} />
       </main>
     </MotionConfig>
   )

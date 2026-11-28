@@ -3,31 +3,25 @@
 // Swap `startMockOrchestrator` for the real orchestration feature once it lands.
 import type { AgentContract, OrchestrationPlan, UserRequest, WorkItem } from '../../../../types'
 import type { UIOrchestrationView } from '../../contracts'
-
-/** Cached agent directory: loaded once, never re-fetched (the backend is too heavy to poll). */
-export const AGENTS: AgentContract[] = [
-  { id: 'planner', name: 'Planner', capabilities: ['task splitting', 'routing'], status: 'connected' },
-  { id: 'frontend', name: 'Frontend', capabilities: ['React', 'UI'], status: 'connected' },
-  { id: 'backend', name: 'Backend', capabilities: ['storage', 'search'], status: 'connected' },
-  { id: 'tutor', name: 'Tutor', capabilities: ['learn gate', 'quizzes'], status: 'connected' },
-]
+import type { StepMeta } from './bernard'
 
 /**
- * Which AI runs each agent, and the marble texture it gets. The shared contract has no model field yet,
- * so the UI keeps this until the router (Sharvesh) and the API wrapper (Bernard) report real assignments.
+ * Cached agent directory: loaded once, never re-fetched (the backend is too heavy to poll).
+ * These are the agents Bernard's registration flow (bernard/claude) would save to .local/agents.json;
+ * how each one is reached lives in REGISTRATIONS in ./bernard.
  */
-export const AGENT_MODELS: Record<string, string> = {
-  planner: 'Claude',
-  frontend: 'Gemini',
-  backend: 'Gemini',
-  tutor: 'Claude',
-}
+export const AGENTS: AgentContract[] = [
+  { id: 'claude-code', name: 'Claude Code', capabilities: ['plan', 'code', 'check'], status: 'connected' },
+  { id: 'codex', name: 'Codex', capabilities: ['code'], status: 'connected' },
+  { id: 'gemini', name: 'Gemini', capabilities: ['code', 'research'], status: 'connected' },
+  { id: 'local-model', name: 'Local model', capabilities: ['check', 'summarize'], status: 'connected' },
+]
 
 /** The centre marble: VoiceOS holds the shared context every agent reads and writes. */
 export const HUB_NAME = 'VoiceOS'
 
 /**
- * A learn gate: the Tutor's work item keeps another item locked until the student
+ * A learn gate: a check step keeps another item locked until the student
  * explains the concept in their own words. The shared contract has no field for this yet,
  * so the UI carries it here until the learning feature (Mars) defines it.
  */
@@ -53,13 +47,23 @@ export const SAMPLE_PLAN: OrchestrationPlan = {
   rationale:
     'Planning, screens and storage go to agents. The editor is the part you’re meant to learn, so it stays locked until you can explain React state.',
   workItems: [
-    { id: 'w1', title: 'Build the task graph', description: 'Break the app into jobs and send each to the model best at it.', assignedAgentId: 'planner', estimatedTokens: 2400, status: 'done' },
-    { id: 'w2', title: 'Note list screen', description: 'List notes with title, tag and last edited time.', assignedAgentId: 'frontend', estimatedTokens: 3800, status: 'done' },
-    { id: 'w3', title: 'Editor screen', description: 'Edit a note. Uses the shared component contract.', assignedAgentId: 'frontend', estimatedTokens: 5200, status: 'queued' },
-    { id: 'w4', title: 'Save notes locally', description: 'Persist notes to local storage.', assignedAgentId: 'backend', estimatedTokens: 2100, status: 'running' },
-    { id: 'w5', title: 'Search by title and tag', description: 'Simple search over saved notes.', assignedAgentId: 'backend', estimatedTokens: 2600, status: 'queued' },
-    { id: 'w6', title: 'React state check', description: 'Ask you to explain how state works before the editor unlocks. Hints only, never the answer.', assignedAgentId: 'tutor', estimatedTokens: 1500, status: 'queued' },
+    { id: 'w1', title: 'Build the task graph', description: 'Break the app into steps and send each to the model best at it.', assignedAgentId: 'claude-code', estimatedTokens: 2400, status: 'done' },
+    { id: 'w2', title: 'Note list screen', description: 'List notes with title, tag and last edited time.', assignedAgentId: 'codex', estimatedTokens: 3800, status: 'done' },
+    { id: 'w3', title: 'Editor screen', description: 'Edit a note. Uses the shared component contract.', assignedAgentId: 'codex', estimatedTokens: 5200, status: 'queued' },
+    { id: 'w4', title: 'Save notes locally', description: 'Persist notes to local storage.', assignedAgentId: 'gemini', estimatedTokens: 2100, status: 'running' },
+    { id: 'w5', title: 'Search by title and tag', description: 'Simple search over saved notes.', assignedAgentId: 'gemini', estimatedTokens: 2600, status: 'queued' },
+    { id: 'w6', title: 'React state check', description: 'Ask you to explain how state works before the editor unlocks. Hints only, never the answer.', assignedAgentId: 'local-model', estimatedTokens: 1500, status: 'queued' },
   ],
+}
+
+/** Routing facts per step, in the shape of Sharvesh's onStepDone report (sample values). */
+export const SAMPLE_STEPS: Record<string, StepMeta> = {
+  w1: { stepType: 'plan', difficulty: 2, wave: 1, estCostUsd: 0.04 },
+  w2: { stepType: 'code', difficulty: 2, wave: 2, estCostUsd: 0.06 },
+  w3: { stepType: 'code', difficulty: 2, wave: 2, estCostUsd: 0.08 },
+  w4: { stepType: 'code', difficulty: 1, wave: 2, estCostUsd: 0.02 },
+  w5: { stepType: 'code', difficulty: 2, wave: 3, estCostUsd: 0.03 },
+  w6: { stepType: 'check', difficulty: 1, wave: 3, estCostUsd: 0 },
 }
 
 export const SAMPLE_GATE: LearnGate = {
@@ -69,11 +73,11 @@ export const SAMPLE_GATE: LearnGate = {
   question: 'In your own words: what is React state, and why does the screen update when it changes?',
 }
 
-const TEMPLATE: Array<Omit<WorkItem, 'id' | 'status'>> = [
-  { title: 'Plan the work', description: 'Split the request into jobs and route each one.', assignedAgentId: 'planner', estimatedTokens: 2000 },
-  { title: 'Build the interface', description: 'Screens and components for the request.', assignedAgentId: 'frontend', estimatedTokens: 4500 },
-  { title: 'Build the data layer', description: 'Storage and logic behind the interface.', assignedAgentId: 'backend', estimatedTokens: 3500 },
-  { title: 'Concept check', description: 'Ask you to explain the core idea before that part unlocks. Hints only, never the answer.', assignedAgentId: 'tutor', estimatedTokens: 1200 },
+const TEMPLATE: Array<Omit<WorkItem, 'id' | 'status'> & { step: StepMeta }> = [
+  { title: 'Plan the work', description: 'Split the request into steps and route each one.', assignedAgentId: 'claude-code', estimatedTokens: 2000, step: { stepType: 'plan', difficulty: 2, wave: 1, estCostUsd: 0.03 } },
+  { title: 'Build the interface', description: 'Screens and components for the request.', assignedAgentId: 'codex', estimatedTokens: 4500, step: { stepType: 'code', difficulty: 2, wave: 2, estCostUsd: 0.07 } },
+  { title: 'Build the data layer', description: 'Storage and logic behind the interface.', assignedAgentId: 'gemini', estimatedTokens: 3500, step: { stepType: 'code', difficulty: 1, wave: 2, estCostUsd: 0.03 } },
+  { title: 'Concept check', description: 'Ask you to explain the core idea before that part unlocks. Hints only, never the answer.', assignedAgentId: 'local-model', estimatedTokens: 1200, step: { stepType: 'check', difficulty: 1, wave: 3, estCostUsd: 0 } },
 ]
 
 export interface MockRun {
@@ -118,10 +122,11 @@ export function startSampleRun(view: UIOrchestrationView): MockRun {
   return run(SAMPLE_REQUEST, view, SAMPLE_PLAN.workItems, SAMPLE_GATE, SAMPLE_PLAN.rationale, 0)
 }
 
-export function startMockOrchestrator(request: UserRequest, view: UIOrchestrationView): { run: MockRun; gate: LearnGate } {
+export function startMockOrchestrator(request: UserRequest, view: UIOrchestrationView): { run: MockRun; gate: LearnGate; steps: Record<string, StepMeta> } {
   const n = Math.max(2, Math.min(TEMPLATE.length, request.preferences.maxParallelAgents))
   const picked = [TEMPLATE[0], ...TEMPLATE.slice(1, n - 1), TEMPLATE[TEMPLATE.length - 1]].slice(0, n)
-  const items: WorkItem[] = picked.map((t, i) => ({ ...t, id: `${request.id}_${i}`, status: 'queued' }))
+  const items: WorkItem[] = picked.map(({ step: _step, ...t }, i) => ({ ...t, id: `${request.id}_${i}`, status: 'queued' }))
+  const steps = Object.fromEntries(picked.map((t, i) => [`${request.id}_${i}`, t.step]))
   const gateItem = items[items.length - 1]
   const lockedItem = items.length > 2 ? items[1] : items[0]
   const gate: LearnGate = {
@@ -131,5 +136,5 @@ export function startMockOrchestrator(request: UserRequest, view: UIOrchestratio
     question: `Before “${lockedItem.title}” unlocks: explain in your own words how this part should work.`,
   }
   const rationale = `${n} agents share the work. “${lockedItem.title}” is the part you’ll learn from, so it waits until you explain it.`
-  return { run: run(request, view, items, gate, rationale, 900), gate }
+  return { run: run(request, view, items, gate, rationale, 900), gate, steps }
 }

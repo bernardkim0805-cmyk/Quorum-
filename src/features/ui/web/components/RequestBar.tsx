@@ -4,11 +4,11 @@ import { useState, type FormEvent } from 'react'
 import type { Preference } from '../../../../types'
 import type { UIRequestInput } from '../../contracts'
 
+// Sharvesh's routing presets (Best / Balanced / Cheap), mapped onto the shared contract's preference values.
 const PREFS: Array<{ value: Preference; label: string }> = [
-  { value: 'quality', label: 'Best quality' },
+  { value: 'quality', label: 'Best' },
   { value: 'balanced', label: 'Balanced' },
-  { value: 'efficiency', label: 'Efficient' },
-  { value: 'low_tokens', label: 'Fewest tokens' },
+  { value: 'low_tokens', label: 'Cheap' },
 ]
 
 export default function RequestBar({ onSubmit, busy }: { onSubmit: (input: UIRequestInput) => Promise<unknown>; busy: boolean }) {
@@ -41,7 +41,7 @@ export default function RequestBar({ onSubmit, busy }: { onSubmit: (input: UIReq
         className={`${field} min-h-11 w-full flex-1 px-4 placeholder:text-dim sm:w-auto`}
         autoComplete="off"
       />
-      <label className="sr-only" htmlFor="pref">Preference</label>
+      <label className="sr-only" htmlFor="pref">Routing preset</label>
       <span className="relative">
         <select
           id="pref"

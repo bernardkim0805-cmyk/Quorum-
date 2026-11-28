@@ -1,5 +1,6 @@
 import type { AgentContract, OrchestrationPlan, UserRequest, WorkItem } from '../../../../types'
-import { AGENT_MODELS, type LearnGate } from './mock'
+import type { LearnGate } from './mock'
+import { ACCESS_SHORT, COST, QUALITY, REGISTRATIONS, requiresConsent, type AccessMode, type QualityCell, type StepType } from './bernard'
 
 export type AgentStatus = 'Done' | 'Working' | 'Queued' | 'Offline' | 'Your turn' | 'Locked'
 export type OrbState = 'queued' | 'working' | 'done' | 'waiting'
@@ -8,7 +9,13 @@ export type MarbleTexture = 'flame' | 'wave' | 'stripes' | 'disk' | 'rainbow'
 export interface AgentBody {
   id: string
   name: string
-  model: string
+  /** How Bernard's registration reaches this agent, and what it costs. */
+  access: AccessMode | null
+  accessShort: string
+  costSummary: string
+  planConfirmed: boolean
+  needsConsent: boolean
+  quality: Partial<Record<StepType, QualityCell>>
   texture: MarbleTexture
   capabilities: string[]
   status: AgentStatus
@@ -25,17 +32,17 @@ export interface AgentBody {
 }
 
 // Each agent gets its own marble so they can be told apart at a glance, not just by colour.
-const TEXTURES: Record<string, MarbleTexture> = { planner: 'flame', frontend: 'wave', backend: 'stripes', tutor: 'disk' }
+const TEXTURES: Record<string, MarbleTexture> = { 'claude-code': 'flame', codex: 'wave', gemini: 'stripes', 'local-model': 'disk' }
 const SPARE_TEXTURES: MarbleTexture[] = ['flame', 'wave', 'stripes', 'disk']
 // Starting angles on each orbit, spread so the marbles begin evenly around the centre.
 const PHASES = [0.5, 2.4, 3.6, 5.85, 1.4, 4.6]
 
-// Colour belongs to the agent, not its slot, so Tutor is always the warm one.
+// Colour belongs to the agent, not its slot, so the local model (which runs the learn-gate check) is always the warm one.
 const AGENT_COLOURS: Record<string, [string, string]> = {
-  planner: ['#CFE8FF', '#3D8BFF'],
-  frontend: ['#EAD9FF', '#9B5CFF'],
-  backend: ['#D4FFF1', '#1FC99A'],
-  tutor: ['#FFE7CC', '#FF8A3D'],
+  'claude-code': ['#CFE8FF', '#3D8BFF'],
+  codex: ['#EAD9FF', '#9B5CFF'],
+  gemini: ['#D4FFF1', '#1FC99A'],
+  'local-model': ['#FFE7CC', '#FF8A3D'],
 }
 const SPARE: Array<[string, string]> = [
   ['#FFD6E4', '#FF4F8B'],
@@ -105,7 +112,12 @@ export function buildAgentBodies(plan: OrchestrationPlan | null, directory: Agen
     return {
       id,
       name: agent?.name ?? id,
-      model: AGENT_MODELS[id] ?? 'AI agent',
+      access: REGISTRATIONS[id]?.mode ?? null,
+      accessShort: REGISTRATIONS[id] ? ACCESS_SHORT[REGISTRATIONS[id].mode] : 'not registered',
+      costSummary: REGISTRATIONS[id] ? COST[REGISTRATIONS[id].mode] : 'Not registered yet.',
+      planConfirmed: REGISTRATIONS[id]?.planConfirmed ?? false,
+      needsConsent: REGISTRATIONS[id] ? requiresConsent(REGISTRATIONS[id].mode) : false,
+      quality: QUALITY[id] ?? {},
       texture: TEXTURES[id] ?? SPARE_TEXTURES[i % SPARE_TEXTURES.length],
       capabilities: agent?.capabilities ?? [],
       status,

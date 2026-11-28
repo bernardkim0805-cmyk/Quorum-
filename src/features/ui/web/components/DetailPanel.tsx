@@ -6,6 +6,7 @@ import type { OrchestrationPlan, UserRequest, WorkItem } from '../../../../types
 import { formatTokens, isGateItem, isLocked, progressOf, timeAgo, type AgentBody, type GateState } from '@/lib/galaxy'
 import LockIcon from './LockIcon'
 import { HUB_NAME } from '@/lib/mock'
+import { ACCESS_LONG, STEP_TYPES, formatUsd, qualityBar, type QualityCell, type RoutingPreset, type StepMeta, type StepType } from '@/lib/bernard'
 
 type Detail =
   | { kind: 'project'; title: string; request: UserRequest | null; plan: OrchestrationPlan | null; agentCount: number }
@@ -45,7 +46,56 @@ function Progress({ value }: { value: number }) {
   )
 }
 
-function WorkList({ items, gate }: { items: WorkItem[]; gate: GateState | null }) {
+/** Where the agent's learned quality sits against the router's bar for this step. */
+function QualityLine({ cell, bar }: { cell: QualityCell | undefined; bar: number }) {
+  if (!cell) return <span className="text-dim">No learned quality yet · bar {bar}</span>
+  const s = cell.score.toFixed(1)
+  if (cell.score > bar) return <span className="text-done-ink">Quality {s} clears bar {bar}</span>
+  if (cell.score === bar) return <span className="text-gate-ink">Quality {s} = bar {bar} · gets a pass/fail check</span>
+  return <span className="text-rose-700">Quality {s} below bar {bar}</span>
+}
+
+function QualityTable({ quality }: { quality: Partial<Record<StepType, QualityCell>> }) {
+  const rows = STEP_TYPES.filter((t) => quality[t])
+  if (!rows.length) return null
+  return (
+    <div className="mt-4">
+      <div className="text-xs text-dim">Learned quality by step type (1–5)</div>
+      <ul className="mt-2 space-y-1.5">
+        {rows.map((t) => {
+          const c = quality[t]!
+          return (
+            <li key={t} className="grid grid-cols-[72px_1fr_auto] items-center gap-2.5 text-sm">
+              <span className="capitalize text-ink">{t}</span>
+              <span className="h-1.5 overflow-hidden rounded-full bg-ground">
+                <i className="block h-full rounded-full bg-acc" style={{ width: `${(c.score / 5) * 100}%` }} />
+              </span>
+              <span className="tabular-nums text-dim">
+                <b className="font-medium text-ink">{c.score.toFixed(1)}</b> · {c.samples} runs
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+function WorkList({
+  items,
+  gate,
+  steps,
+  quality,
+  preset,
+  showCost,
+}: {
+  items: WorkItem[]
+  gate: GateState | null
+  steps: Record<string, StepMeta>
+  quality: Partial<Record<StepType, QualityCell>>
+  preset: RoutingPreset
+  showCost: boolean
+}) {
   if (!items.length) return null
   return (
     <ul className="mt-4 space-y-2">
@@ -62,11 +112,23 @@ function WorkList({ items, gate }: { items: WorkItem[]; gate: GateState | null }
                 {PILL_TEXT[pill]}
               </span>
             </div>
+            {steps[w.id] && (
+              <p className="mt-1 text-[12px] font-medium uppercase tracking-[0.04em] text-dim">
+                {steps[w.id].stepType} · wave {steps[w.id].wave} · difficulty {steps[w.id].difficulty}
+              </p>
+            )}
             <p className="mt-1 text-sm leading-normal text-dim">{w.description}</p>
             {locked && gate && (
               <p className="mt-1.5 text-[12px] text-gate-ink">Unlocks after you explain {gate.gate.concept}.</p>
             )}
-            <p className="mt-1.5 text-[11px] text-dim tabular-nums">~{formatTokens(w.estimatedTokens)} tokens</p>
+            {steps[w.id] && (
+              <p className="mt-1.5 text-[12px]">
+                <QualityLine cell={quality[steps[w.id].stepType]} bar={qualityBar(steps[w.id].stepType, steps[w.id].difficulty, preset)} />
+              </p>
+            )}
+            <p className="mt-1 text-[12px] text-dim tabular-nums">
+              ~{formatTokens(w.estimatedTokens)} tokens{showCost && steps[w.id] ? ` · est. ${formatUsd(steps[w.id].estCostUsd)}` : ''}
+            </p>
           </li>
         )
       })}
@@ -133,7 +195,13 @@ function ConceptCheck({ gate, onPass }: { gate: GateState; onPass: () => void })
   )
 }
 
-function Body({ d, onBack, isSample, gate, onPassGate }: { d: Detail; onBack: () => void; isSample: boolean; gate: GateState | null; onPassGate: () => void }) {
+interface Routing {
+  steps: Record<string, StepMeta>
+  preset: RoutingPreset
+  apiSpendUsd: number
+}
+
+function Body({ d, onBack, isSample, gate, onPassGate, routing }: { d: Detail; onBack: () => void; isSample: boolean; gate: GateState | null; onPassGate: () => void; routing: Routing }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const key = d.kind === 'project' ? 'project' : d.agent.id
   useEffect(() => {
@@ -145,10 +213,9 @@ function Body({ d, onBack, isSample, gate, onPassGate }: { d: Detail; onBack: ()
     const tokens = items.reduce((s, w) => s + w.estimatedTokens, 0)
     return (
       <>
-        <div className="text-xs text-dim">Project · coordinated by {HUB_NAME}</div>
         <h2 ref={heading} tabIndex={-1} className="mt-1 text-[28px] font-semibold leading-tight tracking-[-0.02em] outline-none">{d.title}</h2>
         <div className="text-sm font-medium text-acc">
-          {d.plan ? `Built by ${d.agentCount} agent${d.agentCount === 1 ? '' : 's'}` : 'Planning…'}
+          {d.plan ? `${d.agentCount} agent${d.agentCount === 1 ? '' : 's'}, coordinated by ${HUB_NAME}` : 'Planning…'}
         </div>
         {d.request && (
           <div className="my-4 rounded-2xl border border-line bg-ground/60 p-3.5 text-sm leading-relaxed">
@@ -160,7 +227,9 @@ function Body({ d, onBack, isSample, gate, onPassGate }: { d: Detail; onBack: ()
         <Row label="Agents" value={String(d.agentCount)} />
         <Row label="Parts done" value={`${items.filter((w) => w.status === 'done').length} of ${items.length}`} />
         {gate && <Row label="Your part" value={gate.passed ? `${gate.gate.concept} · unlocked` : `${gate.gate.concept} · waiting on you`} />}
+        <Row label="Routing preset" value={routing.preset} />
         <Row label="Est. tokens" value={formatTokens(tokens)} />
+        <Row label="Est. API spend" value={formatUsd(routing.apiSpendUsd)} />
         {d.request && <Row label="Started" value={timeAgo(d.request.createdAt)} />}
         <BackButton onBack={onBack} isSample={isSample} />
       </>
@@ -170,20 +239,23 @@ function Body({ d, onBack, isSample, gate, onPassGate }: { d: Detail; onBack: ()
   const isGateAgent = !!gate && gate.gateAgentId === a.id
   return (
     <>
-      <div className="text-xs text-dim">
-        Agent {d.index + 1} of {d.total}
-      </div>
       <h2 ref={heading} tabIndex={-1} className="mt-1 flex items-center gap-2.5 text-[28px] font-semibold leading-tight tracking-[-0.02em] outline-none">
         <i className="size-3.5 shrink-0 rounded-full" style={{ background: a.c2 }} aria-hidden="true" />
         {a.name}
       </h2>
-      <div className="text-sm font-medium text-acc">Runs on {a.model}{a.capabilities.length > 0 && <span className="font-normal text-dim"> · {a.capabilities.join(' · ')}</span>}</div>
+      <div className="text-sm font-medium text-acc">{a.access ? ACCESS_LONG[a.access] : 'Not registered'}</div>
+      <p className="mt-1 text-sm text-dim">{a.costSummary}</p>
+      {a.needsConsent && (
+        <p className="mt-2 inline-flex rounded-full bg-gate-wash px-2.5 py-1 text-[12px] font-medium text-gate-ink">Paid per token · asks before spending</p>
+      )}
       {isGateAgent && gate && <ConceptCheck gate={gate} onPass={onPassGate} />}
       <Progress value={a.progress} />
       <Row label="Status" value={a.status} />
-      <Row label="Done" value={`${a.items.filter((w) => w.status === 'done').length} of ${a.items.length}`} />
+      <Row label="Steps done" value={`${a.items.filter((w) => w.status === 'done').length} of ${a.items.length}`} />
+      <Row label="Plan" value={a.planConfirmed ? 'Confirmed' : 'Not confirmed · free-tier limits assumed'} />
       <Row label="Est. tokens" value={formatTokens(a.tokens)} />
-      <WorkList items={a.items} gate={gate} />
+      <QualityTable quality={a.quality} />
+      <WorkList items={a.items} gate={gate} steps={routing.steps} quality={a.quality} preset={routing.preset} showCost={a.needsConsent} />
       <BackButton onBack={onBack} isSample={isSample} />
     </>
   )
@@ -210,12 +282,14 @@ export default function DetailPanel({
   isSample,
   gate,
   onPassGate,
+  routing,
 }: {
   detail: Detail | null
   onBack: () => void
   isSample: boolean
   gate: GateState | null
   onPassGate: () => void
+  routing: Routing
 }) {
   const reduce = useReducedMotion()
   return (
@@ -232,11 +306,11 @@ export default function DetailPanel({
             max-sm:inset-x-2.5 max-sm:bottom-2.5 max-sm:max-h-[55%]
             sm:right-5 sm:top-5 sm:max-h-[calc(100%-40px)] sm:w-[360px]"
         >
-          <Body d={detail} onBack={onBack} isSample={isSample} gate={gate} onPassGate={onPassGate} />
+          <Body d={detail} onBack={onBack} isSample={isSample} gate={gate} onPassGate={onPassGate} routing={routing} />
         </motion.aside>
       )}
     </AnimatePresence>
   )
 }
 
-export type { Detail }
+export type { Detail, Routing }
