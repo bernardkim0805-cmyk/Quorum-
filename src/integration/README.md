@@ -62,13 +62,13 @@ const sessions: SessionFactory = (plan, context, dispatch) =>
 
 `main` already adopted the identical edits other branches make to shared files: Justin's `types.ts` fields (`dependsOn`, `tradeoff`) and `rewriteRelativeImportExtensions`, and the UI's `exclude` for `src/features/ui/web`. Those lines merge without conflicts.
 
-Expected small conflicts, all in configuration:
+A trial merge of all four branches in this order (2026-11-28) needed only these configuration fixes; after each step `npm run check` passed and every test passed (46 TypeScript tests at the end), and both `npm run demo` and `npm run quorum` ran:
 
-| Branch | Files | Resolution |
-|---|---|---|
-| justin/student-guardrails | `package.json`, `README.md` | Keep both scripts; keep both README sections |
-| bernard/claude | `package.json`, `.env.example`, `.gitignore` | Keep both scripts; union of ignore and env entries |
-| bernard/codex | `package.json` | Keep the longer `download` exclusion list |
-| feature/ui | none expected | |
+| Order | Branch | Conflicts | Resolution |
+|---|---|---|---|
+| 1 | justin/student-guardrails | `package.json` | Keep all scripts (`test`, `quorum`, `demo`) |
+| 2 | bernard/claude | `package.json`, `.env.example`, `.gitignore` | Keep all scripts; union of env and ignore entries |
+| 3 | feature/ui | none | |
+| 4 | bernard/codex | `package.json`, `README.md` | Keep the longest `download` exclusion list; combine README sections |
 
-Suggested order: justin/student-guardrails, bernard/claude, feature/ui, bernard/codex. Run `npm run check` and `npm test` after each.
+The trial also type-checked Justin's `createWorkSession` and `createAssignmentPlanner`, and the UI's `createUIIntegration`, against these seams without changes. Codex's Python tests (`services/learning`) need their own Python 3.14 environment and were not part of the trial.
