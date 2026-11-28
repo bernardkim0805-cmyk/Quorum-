@@ -1,0 +1,577 @@
+'use client'
+
+import dynamic from 'next/dynamic'
+import { AnimatePresence, MotionConfig, motion } from 'motion/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { OrchestrationPlan, UserRequest } from '../../../../types'
+import type { UIRequestInput } from '../../contracts'
+import type { HostItemStatus, LiveView } from '@/lib/host'
+import { createUIIntegration } from '../../integration'
+import { agentDirectory, PLANNING_TOKENS_ESTIMATE, SAMPLE_FILES, SAMPLE_PROJECTS, startMockOrchestrator, startProjectRun, type MockRun, type ProjectFile } from '@/lib/mock'
+import { PROJECT_ID, buildAgentBodies, colourFor, isSettled, progressOf, titleFor } from '@/lib/galaxy'
+import { NO_GUARDRAILS, checkQuiz, type Guardrails } from '@/lib/justin'
+import { CONNECTION_PROBLEMS, CONNECT_OPTIONS, restoreSampleAgents, REGISTRATIONS, connectAgent, displayName, presetFor, requiresConsent, type AccessMode, type ConnectOption, type StepMeta } from '@/lib/bernard'
+import DetailPanel, { type Detail } from './DetailPanel'
+import RequestBar from './RequestBar'
+import Sidebar, { type ProjectSummary } from './Sidebar'
+import ConnectPanel from './ConnectPanel'
+import PlanApproval, { type ApprovedOutput } from './PlanApproval'
+import WorkDivision from './WorkDivision'
+import { VOICEOS_ID, headmasterFor } from '@/lib/headmaster'
+import { applyDetection, scanThisComputer, type DetectionSummary } from '@/lib/detect'
+import SettingsDialog from './SettingsDialog'
+import { useSettings } from '@/lib/settings'
+
+// WebGL only runs in the browser.
+const Galaxy = dynamic(() => import('./Galaxy'), {
+  ssr: false,
+  loading: () => <div className="fixed inset-0 grid place-items-center text-sm text-dim">Loading…</div>,
+})
+
+function useReducedMotion() {
+  const [reduce, setReduce] = useState(false)
+  useEffect(() => {
+    const mq = matchMedia('(prefers-reduced-motion: reduce)')
+    setReduce(mq.matches)
+    const on = () => setReduce(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return reduce
+}
+
+/** One request and everything the agents did for it. */
+interface Project {
+  id: string
+  title: string
+  request: UserRequest
+  plan: OrchestrationPlan | null
+  /** Justin's Student Guardrails for this project: per-item policies, passed and attempted quizzes. */
+  guard: Guardrails
+  steps: Record<string, StepMeta>
+  /** Live item states from the host (renderItemStatus); the plan alone only says done or not. */
+  hostStatus: Record<string, HostItemStatus>
+  /** Plan approval (main README section 4): nothing runs until the user approves. */
+  approval: 'pending' | 'approved' | 'cancelled'
+  output?: ApprovedOutput
+  planningTokens: number
+  /** Agent id of this project's headmaster, or 'voiceos' (the default). */
+  headmaster: string
+  example: boolean
+}
+
+const SEEDED: Project[] = SAMPLE_PROJECTS.map((p) => ({
+  id: p.request.id,
+  title: p.title,
+  request: p.request,
+  plan: p.plan,
+  guard: p.guard,
+  hostStatus: {},
+  approval: 'approved' as const,
+  planningTokens: 0,
+  headmaster: VOICEOS_ID,
+  steps: p.steps,
+  example: true,
+}))
+
+function summarise(p: Project): ProjectSummary {
+  const items = p.plan?.workItems ?? []
+  const done = items.filter((w) => w.status === 'done').length
+  const colours = [...new Set(items.map((w) => w.assignedAgentId))].map((id) => colourFor(id)[1])
+  let status = 'Splitting the work…'
+  let tone: ProjectSummary['tone'] = 'planning'
+  if (p.approval === 'pending' && p.plan) {
+    status = 'Waiting for your approval'
+  } else if (p.approval === 'cancelled') {
+    status = 'Cancelled'
+  } else if (p.plan && items.length && items.every((w) => isSettled(w, p.guard))) {
+    status = 'Done'
+    tone = 'done'
+  } else if (p.plan) {
+    status = `${done} of ${items.length} parts done`
+    tone = 'working'
+  }
+  return { id: p.id, title: p.title, status, tone, agentColours: colours, updatedAt: p.request.createdAt, example: p.example }
+}
+
+export default function QuorumApp() {
+  const [projects, setProjects] = useState<Project[]>(SEEDED)
+  const [activeId, setActiveId] = useState<string>(SEEDED[0].id)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [files, setFiles] = useState<Record<string, ProjectFile[]>>(SAMPLE_FILES)
+  const [connectOpen, setConnectOpen] = useState(false)
+  const [connectKey, setConnectKey] = useState<string | null>(null)
+  const [approvalOpen, setApprovalOpen] = useState(true)
+  const [divisionOpen, setDivisionOpen] = useState(false)
+  // New projects start with the headmaster chosen in Settings (read through a ref inside the view).
+  const defaultHeadmaster = useRef(VOICEOS_ID)
+  // Bumped whenever an AI is connected, so everything reading the registry re-renders.
+  const [registryVersion, setRegistryVersion] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const [focusedId, setFocusedId] = useState<string | null>(null)
+  const [explored, setExplored] = useState(false)
+  const runs = useRef(new Map<string, MockRun>())
+  const systemReduceMotion = useReducedMotion()
+  const { settings, update: updateSettings, dark } = useSettings()
+  const reduceMotion = systemReduceMotion || settings.reduceMotion
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  const update = useCallback((id: string, patch: Partial<Project>) => {
+    setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p)))
+  }, [])
+
+  // The view other features call into. Plans land on whichever project made the request,
+  // so projects in the background keep moving while another one is on screen.
+  const view = useMemo<LiveView>(
+    () => ({
+      renderRequest(r) {
+        // The host also renders requests the UI submitted, so adding is idempotent.
+        setProjects((ps) =>
+          ps.some((p) => p.id === r.id)
+            ? ps
+            : [{ id: r.id, title: titleFor(r, 'New project'), request: r, plan: null, guard: NO_GUARDRAILS, steps: {}, hostStatus: {}, approval: 'pending', planningTokens: PLANNING_TOKENS_ESTIMATE, headmaster: defaultHeadmaster.current, example: false }, ...ps],
+        )
+        setActiveId(r.id)
+        setError(null)
+        setFocusedId(null)
+        setApprovalOpen(true)
+      },
+      renderPlan(p) {
+        update(p.requestId, { plan: p })
+      },
+      renderError(e) {
+        setError(e.message)
+      },
+      renderItemStatus(requestId, itemId, status) {
+        setProjects((ps) => ps.map((p) => (p.id === requestId && p.hostStatus[itemId] !== status ? { ...p, hostStatus: { ...p.hostStatus, [itemId]: status } } : p)))
+      },
+      renderResults(requestId, results) {
+        setProjects((ps) =>
+          ps.map((p) => (p.id === requestId ? { ...p, hostStatus: { ...p.hostStatus, ...Object.fromEntries(results.map((r) => [r.itemId, r.status])) } } : p)),
+        )
+      },
+    }),
+    [update],
+  )
+
+  const integration = useMemo(
+    () =>
+      createUIIntegration({
+        // Until the orchestration feature lands, a stand-in answers every request.
+        onRequest: (r) => {
+          const started = startMockOrchestrator(r, view)
+          runs.current.set(r.id, started.run)
+          update(r.id, { guard: started.guard, steps: started.steps })
+        },
+      }),
+    [view, update],
+  )
+
+  useEffect(() => {
+    void integration.mount(view)
+    const live = runs.current
+    for (const seed of SAMPLE_PROJECTS) live.set(seed.request.id, startProjectRun(seed, view))
+    return () => {
+      integration.unmount()
+      live.forEach((r) => r.stop())
+      live.clear()
+    }
+  }, [integration, view])
+
+  const submit = useCallback((input: UIRequestInput) => integration.submitInput(input), [integration])
+  // The host checks the answer (the agent never sees it). One attempt per locked item; a pass unlocks it.
+  const answerQuiz = useCallback(
+    (itemId: string, optionId: string) => {
+      setProjects((ps) =>
+        ps.map((p) => {
+          if (p.id !== activeId) return p
+          const quiz = p.guard.policies[itemId]?.quiz
+          if (!quiz || p.guard.attempted.includes(itemId)) return p
+          const pass = checkQuiz(quiz, optionId)
+          if (pass) runs.current.get(p.id)?.unlock(itemId)
+          return {
+            ...p,
+            guard: {
+              ...p.guard,
+              attempted: [...p.guard.attempted, itemId],
+              passed: pass ? [...p.guard.passed, itemId] : p.guard.passed,
+            },
+          }
+        }),
+      )
+    },
+    [activeId],
+  )
+
+  const active = projects.find((p) => p.id === activeId) ?? projects[0]
+  const { request, plan, guard, steps } = active
+  const summaries = useMemo(() => projects.map(summarise), [projects])
+
+  // Added files are only listed: name, type and size. Contents stay on the student's computer.
+  const addFiles = useCallback(
+    (list: FileList) => {
+      const now = new Date().toISOString()
+      const added: ProjectFile[] = Array.from(list).map((f) => ({
+        refId: crypto.randomUUID(),
+        name: f.name,
+        mimeType: f.type || 'application/octet-stream',
+        byteCount: f.size,
+        addedAt: now,
+        source: 'added',
+      }))
+      setFiles((all) => ({ ...all, [activeId]: [...added, ...(all[activeId] ?? [])] }))
+    },
+    [activeId],
+  )
+  const removeFile = useCallback(
+    (refId: string) => setFiles((all) => ({ ...all, [activeId]: (all[activeId] ?? []).filter((f) => f.refId !== refId) })),
+    [activeId],
+  )
+
+  const approvePlan = useCallback(
+    (output: ApprovedOutput) => {
+      runs.current.get(activeId)?.approve()
+      update(activeId, { approval: 'approved', output })
+    },
+    [activeId, update],
+  )
+  const cancelPlan = useCallback(() => {
+    runs.current.get(activeId)?.cancel()
+    update(activeId, { approval: 'cancelled' })
+  }, [activeId, update])
+
+  useEffect(() => {
+    defaultHeadmaster.current = settings.defaultHeadmaster
+  }, [settings.defaultHeadmaster])
+
+  // Find the AIs really on this computer (or put the sample agents back when that's switched off).
+  const [detection, setDetection] = useState<DetectionSummary | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const scan = useCallback(async () => {
+    setScanning(true)
+    try {
+      setDetection(applyDetection(await scanThisComputer()))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t check this computer for AIs.')
+    } finally {
+      setScanning(false)
+      setRegistryVersion((v) => v + 1)
+    }
+  }, [])
+  useEffect(() => {
+    if (settings.detectAgents) void scan()
+    else {
+      restoreSampleAgents()
+      setDetection(null)
+      setRegistryVersion((v) => v + 1)
+    }
+  }, [settings.detectAgents, scan])
+
+  const changeHeadmaster = useCallback((id: string) => update(activeId, { headmaster: id }), [activeId, update])
+
+  const selectProject = useCallback((id: string) => {
+    setActiveId(id)
+    setFocusedId(null)
+  }, [])
+
+  const newProject = useCallback(() => {
+    setFocusedId(null)
+    document.getElementById('req')?.focus()
+  }, [])
+
+  // When a project you're not looking at finishes, say so (if Settings allow it).
+  const doneBefore = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const done = new Set(summaries.filter((p) => p.tone === 'done').map((p) => p.id))
+    const before = doneBefore.current
+    doneBefore.current = done
+    if (!before || !settings.notifyWhenDone) return
+    const finished = summaries.find((p) => done.has(p.id) && !before.has(p.id) && p.id !== activeId)
+    if (finished) setNotice(`${finished.title} is done.`)
+  }, [summaries, settings.notifyWhenDone, activeId])
+
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setNotice(null), 5000)
+    return () => clearTimeout(t)
+  }, [notice])
+
+  // Cmd/Ctrl+, opens Settings.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+        e.preventDefault()
+        setSettingsOpen(true)
+      }
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
+
+  // Cmd/Ctrl+B shows or hides the project list, like most editors.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        setSidebarOpen((o) => !o)
+      }
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
+
+  const directory = useMemo(() => agentDirectory(), [registryVersion]) // eslint-disable-line react-hooks/exhaustive-deps
+  const agents = useMemo(() => buildAgentBodies(plan, directory, guard, active.hostStatus), [plan, directory, guard, active.hostStatus])
+
+  const connect = useCallback((option: ConnectOption, mode: AccessMode, localModel?: string) => {
+    const record = connectAgent(option, mode, localModel)
+    setRegistryVersion((v) => v + 1)
+    return displayName(record)
+  }, [])
+
+  const openConnect = useCallback((agentId?: string) => {
+    const reg = agentId ? REGISTRATIONS[agentId] : undefined
+    const key = reg
+      ? reg.provider === 'local-model'
+        ? 'local'
+        : (CONNECT_OPTIONS.find((o) => o.provider === reg.provider && (o.model ? o.model === reg.model : true))?.key ?? null)
+      : null
+    setFocusedId(null)
+    setConnectKey(key)
+    setConnectOpen(true)
+  }, [])
+  const isSample = active.example
+  const title = active.title
+  const items = plan?.workItems ?? []
+  const complete = active.approval !== 'cancelled' && items.length > 0 && items.every((w) => isSettled(w, guard))
+
+  const focus = useCallback((id: string | null) => {
+    setFocusedId(id)
+    if (id) setConnectOpen(false)
+    if (id) setExplored(true)
+  }, [])
+
+  // Drop focus if the focused agent leaves the plan.
+  useEffect(() => {
+    if (focusedId && focusedId !== PROJECT_ID && !agents.some((a) => a.id === focusedId)) setFocusedId(null)
+  }, [agents, focusedId])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setFocusedId(null)
+      setConnectOpen(false)
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
+
+  useEffect(() => {
+    if (!error) return
+    const t = setTimeout(() => setError(null), 6000)
+    return () => clearTimeout(t)
+  }, [error])
+
+  let detail: Detail | null = null
+  if (focusedId === PROJECT_ID) detail = { kind: 'project', title, request, plan, agentCount: agents.length }
+  else if (focusedId) {
+    const index = agents.findIndex((a) => a.id === focusedId)
+    if (index >= 0) detail = { kind: 'agent', agent: agents[index], index, total: agents.length }
+  }
+
+  // Only API-key agents spend money per token; subscription, free-tier and local agents are already paid for.
+  const routing = {
+    steps,
+    preset: presetFor(request.preferences.preference),
+    apiSpendUsd: items.reduce((sum, w) => {
+      const reg = REGISTRATIONS[w.assignedAgentId]
+      return reg && requiresConsent(reg.mode) ? sum + (steps[w.id]?.estCostUsd ?? 0) : sum
+    }, 0),
+  }
+
+  const hub = useMemo(() => headmasterFor(active.headmaster), [active.headmaster, registryVersion]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Show the work division once, when the project on screen finishes.
+  const wasComplete = useRef<{ id: string; done: boolean } | null>(null)
+  useEffect(() => {
+    const prev = wasComplete.current
+    wasComplete.current = { id: active.id, done: complete }
+    if (prev && prev.id === active.id && !prev.done && complete) {
+      setFocusedId(null)
+      setDivisionOpen(true)
+    }
+  }, [active.id, complete])
+  useEffect(() => setDivisionOpen(false), [active.id])
+
+  const pendingApproval = active.approval === 'pending' && !!plan
+  const showApproval = pendingApproval && approvalOpen && !detail && !connectOpen
+  const showDivision = complete && divisionOpen && !detail && !connectOpen && !!plan
+
+  const projectStatus = active.approval === 'cancelled' ? 'Cancelled' : !plan ? 'Planning' : complete ? 'Done' : `${progressOf(items)}%`
+
+  return (
+    <MotionConfig reducedMotion={settings.reduceMotion ? 'always' : 'user'}>
+      <main>
+        <Sidebar
+          open={sidebarOpen}
+          onToggle={() => setSidebarOpen((o) => !o)}
+          projects={summaries}
+          activeId={activeId}
+          onSelect={selectProject}
+          onNew={newProject}
+          files={files[activeId] ?? []}
+          onAddFiles={addFiles}
+          onRemoveFile={removeFile}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+
+        {/* No visible title: the sidebar names the project. Screen readers still get one. */}
+        <h1 className="sr-only">{title}</h1>
+
+        <RequestBar
+          onSubmit={submit}
+          busy={!plan}
+          leftInset={sidebarOpen ? 300 : 0}
+          defaultPreference={settings.defaultPreference}
+          defaultMaxAgents={settings.defaultMaxAgents}
+        />
+
+        <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} settings={settings} onChange={updateSettings} />
+
+        <AnimatePresence>
+          {(error || notice || !explored) && (
+            <motion.div
+              key={error ? 'error' : notice ? `notice-${notice}` : 'hint'}
+              role={error ? 'alert' : notice ? 'status' : undefined}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 8 }}
+              transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+              style={{ left: `calc(50% + ${sidebarOpen ? 150 : 0}px)` }}
+              className={`pointer-events-none fixed bottom-[86px] z-20 -translate-x-1/2 whitespace-nowrap rounded-full border px-3.5 py-2 text-[13px] ${
+                error ? 'border-error/30 bg-error-wash text-error' : notice ? 'border-done-ink/25 bg-done-wash text-done-ink shadow-card' : 'border-line bg-surface text-dim shadow-card'
+              }`}
+            >
+              {error ?? notice ?? 'Drag to rotate · scroll to zoom · click a marble'}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <Galaxy
+          agents={agents}
+          focusedId={focusedId}
+          onFocus={focus}
+          reduceMotion={reduceMotion}
+          projectStatus={projectStatus}
+          complete={complete}
+          leftInset={sidebarOpen ? 300 : 0}
+          dark={dark}
+          hub={hub}
+        />
+
+        <AnimatePresence>
+          {!detail && !connectOpen && !showApproval && !showDivision && (
+            <motion.button
+              key="connect-btn"
+              type="button"
+              onClick={() => openConnect()}
+              aria-label="Connect an AI"
+              title="Connect an AI"
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="liquid-glass fixed right-5 top-5 z-30 flex h-11 cursor-pointer items-center gap-2 rounded-full pl-3 pr-4 text-[14px] font-medium text-ink transition-transform hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
+            >
+              <span className="grid size-6 place-items-center rounded-full bg-acc text-surface">
+                <svg viewBox="0 0 16 16" aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                  <path d="M8 3v10M3 8h10" />
+                </svg>
+              </span>
+              Connect an AI
+            </motion.button>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {pendingApproval && !showApproval && !detail && !connectOpen && (
+            <motion.button
+              key="review-btn"
+              type="button"
+              onClick={() => setApprovalOpen(true)}
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="fixed right-5 top-[72px] z-30 flex h-11 cursor-pointer items-center gap-2 rounded-full bg-acc pl-4 pr-4 text-[14px] font-semibold text-surface shadow-card transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
+            >
+              Review plan
+            </motion.button>
+          )}
+        </AnimatePresence>
+
+        {plan && (
+          <PlanApproval
+            key={active.id}
+            open={showApproval}
+            request={request}
+            plan={plan}
+            steps={steps}
+            preset={routing.preset}
+            files={files[activeId] ?? []}
+            planningTokens={active.planningTokens}
+            headmasterName={hub.name}
+            onApprove={approvePlan}
+            onCancel={cancelPlan}
+            onReconnect={openConnect}
+            onClose={() => setApprovalOpen(false)}
+          />
+        )}
+
+        <AnimatePresence>
+          {complete && !showDivision && !detail && !connectOpen && (
+            <motion.button
+              key="division-btn"
+              type="button"
+              onClick={() => setDivisionOpen(true)}
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="liquid-glass fixed right-5 top-[72px] z-30 flex h-11 cursor-pointer items-center gap-2 rounded-full px-4 text-[14px] font-medium text-ink transition-transform hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
+            >
+              Work division
+            </motion.button>
+          )}
+        </AnimatePresence>
+
+        {plan && (
+          <WorkDivision
+            key={`division-${active.id}`}
+            open={showDivision}
+            title={active.title}
+            plan={plan}
+            steps={steps}
+            guard={guard}
+            headmaster={hub}
+            onClose={() => setDivisionOpen(false)}
+          />
+        )}
+
+        <ConnectPanel
+          open={connectOpen}
+          initialKey={connectKey}
+          onClose={() => setConnectOpen(false)}
+          onConnect={connect}
+          version={registryVersion}
+          detection={detection}
+          scanning={scanning}
+          onScan={settings.detectAgents ? scan : undefined}
+        />
+
+        <DetailPanel detail={detail} onBack={() => setFocusedId(null)} isSample={isSample} guard={guard} hostStatus={active.hostStatus} headmaster={hub} onChangeHeadmaster={changeHeadmaster} onAnswer={answerQuiz} routing={routing} connectionProblem={detail?.kind === 'agent' ? CONNECTION_PROBLEMS.get(detail.agent.id) : undefined} onReconnect={openConnect} />
+      </main>
+    </MotionConfig>
+  )
+}
