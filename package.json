@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit",
-    "download": "rm -f quorum-contracts.zip && zip -r quorum-contracts.zip README.md package.json package-lock.json tsconfig.json .env.example config/connections.example.json docs/plans src -x '**/.DS_Store' '.env.local' '*/.env*' '.local/*' '*/.local/*' '*.local' '*.local.*' 'secrets/*' '*/secrets/*' 'credentials/*' '*/credentials/*' '*.pem' '*.key' 'data/*' '*/data/*' 'artifacts/*' '*/artifacts/*'"
+    "download": "rm -f quorum-contracts.zip && zip -r quorum-contracts.zip README.md package.json package-lock.json tsconfig.json .gitignore .env.example config/connections.example.json docs/plans docs/reference src services/learning -x '**/.DS_Store' '.env.local' '*/.env*' '.local/*' '*/.local/*' '*.local' '*.local.*' 'secrets/*' '*/secrets/*' 'credentials/*' '*/credentials/*' '*.pem' '*.key' 'data/*' '*/data/*' 'artifacts/*' '*/artifacts/*' '*/.venv/*' '*/__pycache__/*' '*.pyc' '*.egg-info/*' '*.sqlite3*'"
   },
   "devDependencies": {
     "typescript": "latest"

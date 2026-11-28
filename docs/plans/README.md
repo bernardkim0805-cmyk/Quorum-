@@ -1,6 +1,6 @@
 # Bernard's integration workspace
 
-Status: planning and environment templates only. No capture, provider calls, MCP execution, evaluation, or model training is implemented. `bernard/work` is the shared planning baseline; [separate worktrees](worktrees.md) support Codex and Claude work.
+Status: integration plans, a [Python quality-table learner](../../services/learning/README.md), and [offline scikit-learn training/prediction](../../services/learning/SCIKIT.md). Full telemetry integration, real-data model validation, and production activation remain unimplemented on Codex's side. `bernard/work` is the shared planning baseline; [separate worktrees](worktrees.md) support Codex and Claude work.
 
 ## Work packages
 
@@ -9,6 +9,10 @@ Status: planning and environment templates only. No capture, provider calls, MCP
 | VoiceOS API + MCP cursor/file capture | [Capture](voiceos-capture.md) | `src/features/voice/` adapters and a future `src/features/capture/` boundary |
 | User supplied API wrappers | [API connections](api-connections.md) | Future `src/features/connections/`; agent bridges in `src/features/agents/` |
 | ML efficiency checker | [Efficiency](efficiency-checker.md) | `src/features/learning/` evaluation modules |
+
+Supporting specifications: [120-family dataset catalog](dataset-catalog.md), [user-defined efficiency objective](preference-efficiency.md), [telemetry proposal](efficiency-telemetry.md), and [response to Claude's telemetry questions](claude-telemetry-handoff.md).
+
+Latest supplied algorithm: [Sharvesh routing-engine project reference](../reference/routing-engine-sharvesh.md). Read its learning boundary and unresolved objective/quality-bar decisions before implementing the checker. The [routing-specific dataset supplement](routing-dataset-coverage.md) extends task-family coverage with engine boundary cases.
 
 The orchestration algorithm and work division are owned by another contributor. Consume `OrchestrationAlgorithm.createPlan`, `UserRequest`, `OrchestrationPlan`, and `WorkItem` as existing boundaries. Any additional telemetry contract must be agreed with that contributor before implementation. No shared TypeScript exports change in this preparation.
 
@@ -24,7 +28,7 @@ The setup for this branch creates an empty ignored local environment and connect
 
 `.env.local`, `.local/`, local variants such as `connections.local.json`, `data/`, and `artifacts/` are ignored. Tracked examples must stay synthetic. Ignoring files prevents ordinary Git staging; it does not encrypt files or remove anything already committed. Future logs and errors must redact credentials and private provider metadata before leaving local storage.
 
-No dotenv loader, Python environment, ML library, SDK, or MCP runtime has been installed. Select dependencies after the discovery milestones in each plan. Local settings are per checkout; a hosted multi-user secret store and account isolation would require a separate design.
+The Codex checkout now has an ignored Python virtual environment and the Pydantic-based local quality learner; see its setup instructions for other clones/worktrees. No dotenv loader, provider SDK, or MCP runtime is installed by that feature. Local settings are per checkout; a hosted multi-user secret store and account isolation would require a separate design.
 
 ## Integration order
 

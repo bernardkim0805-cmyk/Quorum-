@@ -18,3 +18,13 @@ credentials/
 # Local capture data, evaluation runs, and learned artifacts.
 data/
 artifacts/
+
+# Python learning environment and generated files.
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
