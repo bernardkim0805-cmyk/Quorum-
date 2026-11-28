@@ -2,8 +2,8 @@ import { authorizedDesktopRequest } from '@/lib/desktop-auth'
 
 // Same-origin bridge to the existing loopback camera service. No credentials pass through it.
 
-const allowed = new Set(['view','config','app.mjs','browser.mjs','gestures.mjs','observation.mjs','output.mjs','vendor/vision_bundle.mjs','vendor/gesture_recognizer.task','vendor/wasm/vision_wasm_internal.js','vendor/wasm/vision_wasm_internal.wasm','session','analyze','pause','resume','stop','question','result'])
-const actions = new Set(['session','analyze','pause','resume','stop','question','result'])
+const allowed = new Set(['view','config','app.mjs','browser.mjs','gestures.mjs','observation.mjs','output.mjs','vendor/vision_bundle.mjs','vendor/gesture_recognizer.task','vendor/wasm/vision_wasm_internal.js','vendor/wasm/vision_wasm_internal.wasm','session','analyze','transcribe','pause','resume','stop','question','result'])
+const actions = new Set(['session','analyze','transcribe','pause','resume','stop','question','result'])
 async function handle(request: Request, context: { params: Promise<{ path: string[] }> }) {
   // Next's development request URL can normalize 127.0.0.1 to localhost.
   // The validated Host identifies the browser origin; never accept a remote host.
@@ -40,5 +40,6 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
 }
 export const GET = handle
 export const POST = handle
+
 
 

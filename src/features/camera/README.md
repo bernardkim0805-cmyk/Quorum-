@@ -38,7 +38,7 @@ Clicking Camera mode opens the video and starts local capture immediately. There
 
 The floating call bar has exactly three icon controls: Pause/Resume, Microphone, and End. Pause freezes playback, disables the video track, suspends local sampling and aborts pending analysis. Resume re-enables the track and preserves the existing deadline and quotas. End releases the camera and microphone, clears temporary visual context and returns to the existing Quorum view.
 
-Microphone starts a single utterance using the browser's speech recognition; recognized words become an explicit camera question. There is no extra app confirmation dialog. Browser speech processing may be online; actual support and device permissions depend on the browser. If unavailable, a compact text field appears. Enter also opens that field; Escape ends the session. Captions appear over the video; short answers use a local device voice when available. No provider TTS fallback is used. Ctrl+Backspace clears visible captions without resetting spending or working memory.
+Microphone now uses real MediaRecorder capture and protected server-side OpenAI transcription, replacing browser SpeechRecognition. Click to record, speak, then click again to send; recording stops automatically after 20 seconds. The text field is always visible. Browser/OS microphone permission is still required; Escape ends the session. Captions appear over the video; short answers use a local device voice when available. No provider TTS fallback is used. Ctrl+Backspace clears visible captions without resetting spending or working memory.
 
 Only a small labeled Session allowance indicator is visible in the upper-right corner. No token counts, dollar amounts or diagnostics are displayed in Camera mode. The camera fills the view, with subtle entrance, loading, listening, answer and button feedback, respecting reduced-motion preferences. Larger outputs appear only when explicitly requested, in a temporary review panel; the default view remains video and the call bar.
 
@@ -65,3 +65,12 @@ Run `npm run check`, `npm test`, `npm run test:camera`, and the frontend build. 
 
 See [UI_HANDOFF.md](UI_HANDOFF.md) for controls, event fields and owner boundaries. The camera emits observations, questions, artifact briefs and cancel metadata. Bernard owns automatic VoiceOS/MCP bridging and connected-agent registration; Kenneth owns the final main UI; Justin owns assessed Learning policy. This source branch is not merged into main or included in the published installer.
 
+
+
+## Galaxy default and microphone implementation
+
+The camera preview now starts on the original live galaxy homepage. NEXT_PUBLIC_QUORUM_DESKTOP stays enabled for real API execution; a separate NEXT_PUBLIC_QUORUM_CAMERA_PREVIEW flag suppresses only the presentation-demo default. No styles or normal workspace flow were changed.
+
+The browser SpeechRecognition path was removed. The microphone records with MediaRecorder, converts at most 20 seconds to mono 16-kHz PCM WAV, and sends that bounded clip through the existing CSRF-protected loopback backend. The server independently validates format/duration and rejects silence. `gpt-transcribe` receives the audio using the private server key; a successful transcript becomes the explicit visual question. Recording is aborted on Pause, End, tab hiding or component disposal. Audio is not written to disk, and no provider retries or model fallback occur. Browser/OS permission is required.
+
+Speech shares the same persistent camera ledger, call count, session/cumulative caps and cancellation controller. Each transcription reserves $0.01 before dispatch; known duration is settled at a versioned list-price estimate of $0.0045/minute (`openai-gpt-transcribe-list-2026-11-28`). Unknown/failed attempts retain the reservation. Vision can follow its transcript immediately while retaining the existing vision cadence limit. Both provider calls count toward the 60-call limit. Provider audio-retention rules apply; no zero-retention claim is made. [OpenAI transcription API](https://developers.openai.com/api/docs/guides/speech-to-text), [model pricing](https://developers.openai.com/api/docs/models/gpt-transcribe).

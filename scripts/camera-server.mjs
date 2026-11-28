@@ -7,13 +7,14 @@ import { resolve, join } from 'node:path'
 import { createVisionService, CameraError, LIMITS } from '../src/features/camera/core.mjs'
 import { createOpenAIExecutor } from '../src/features/camera/executors.mjs'
 import { toVoiceOSResult } from '../src/features/camera/output.mjs'
+import { createOpenAITranscriber } from '../src/features/camera/speech.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 try { process.loadEnvFile(join(root, '.env.local')) } catch {}
 const port = Number(process.env.QUORUM_CAMERA_PORT || 4317)
 const origin = `http://127.0.0.1:${port}`, csrf = randomBytes(24).toString('hex')
 const services = new Map([
-  ['openai', createVisionService({ executor: createOpenAIExecutor({ key: process.env.QUORUM_OPENAI_API_KEY }), ledgerPath: join(root, '.local/camera-budget.json'), learning: process.env.QUORUM_CAMERA_LEARNING === 'true' })],
+  ['openai', createVisionService({ executor: createOpenAIExecutor({ key: process.env.QUORUM_OPENAI_API_KEY }), transcriber:createOpenAITranscriber({key:process.env.QUORUM_OPENAI_API_KEY}), ledgerPath: join(root, '.local/camera-budget.json'), learning: process.env.QUORUM_CAMERA_LEARNING === 'true' })],
 ])
 const owners = new Map()
 let busy = false, lastCall = -Infinity
@@ -45,7 +46,7 @@ const server = createServer(async (req, res) => {
       if (file.endsWith('.ts')) data = Buffer.from(stripTypeScriptTypes(data.toString(), { mode: 'strip' }))
       res.writeHead(200, { 'Content-Type': mime }); res.end(data); return
     }
-    if (req.method !== 'POST' || !['/session', '/analyze', '/stop', '/pause', '/resume', '/question', '/result'].includes(path)) throw new CameraError('not_found', 404)
+    if (req.method !== 'POST' || !['/session', '/analyze', '/transcribe', '/stop', '/pause', '/resume', '/question', '/result'].includes(path)) throw new CameraError('not_found', 404)
     if (req.headers.origin !== origin || req.headers['x-quorum-token'] !== csrf || req.headers['content-type'] !== 'application/json') throw new CameraError('not_authorized', 403)
     let bytes = 0; const chunks = []
     for await (const chunk of req) { bytes += chunk.length; if (bytes > LIMITS.maxFrames * 200000 + 20000) throw new CameraError('request_too_large', 413); chunks.push(chunk) }
@@ -59,6 +60,11 @@ const server = createServer(async (req, res) => {
     if (path === '/resume') return send(200, service.resume(body.id))
     if (path === '/question') return send(200, service.question(body.id, body))
     if (path === '/result') { const latest = service.latest(body.id, body.questionId); return send(200, { status: latest.status, result: latest.result ? toVoiceOSResult(latest.result) : null }) }
+    if (path === '/transcribe') {
+      const abort=()=>{if(!res.writableEnded)service.stop(body.id)};res.on('close',abort)
+      try{send(200,await service.transcribe(body.id,body))}finally{res.off('close',abort)}
+      return
+    }
     if (busy || Date.now() - lastCall < LIMITS.intervalMs) throw new CameraError('rate_limit', 429)
     busy = true; lastCall = Date.now()
     const abort = () => { if (!res.writableEnded) service.stop(body.id) }

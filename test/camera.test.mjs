@@ -274,3 +274,47 @@ test('document handoff needs an explicit question and VoiceOS projection omits f
 
 
 
+
+test('speech input verifies PCM format, duration and silence before a paid call',async()=>{
+  const {validateSpeech}=await import('../src/features/camera/speech.mjs')
+  const {encodeSpeechWav}=await import('../src/features/ui/web/lib/camera-recording.ts')
+  const wav=encodeSpeechWav([Float32Array.from({length:48000},(_,i)=>.1*Math.sin(i/15))],48000)
+  assert.equal(wav.length,32044);const data={mimeType:'audio/wav',data:Buffer.from(wav).toString('base64')}
+  assert.equal(validateSpeech(data).seconds,1)
+  const altered=Buffer.from(wav);altered.writeUInt32LE(8000,24);assert.throws(()=>validateSpeech({...data,data:altered.toString('base64')}),/invalid_audio/)
+  const silent=encodeSpeechWav([new Float32Array(16000)],16000);assert.throws(()=>validateSpeech({...data,data:Buffer.from(silent).toString('base64')}),/no_speech_detected/)
+  assert.equal(encodeSpeechWav([new Float32Array(16000*25)],16000).length,640044)
+  assert.throws(()=>validateSpeech({...data,data:'not an audio file'}),/invalid_audio/)
+})
+
+test('speech uses the server key and versioned duration price without retries',async()=>{
+  const {createOpenAITranscriber,validateSpeech,SPEECH_PRICING}=await import('../src/features/camera/speech.mjs')
+  const {encodeSpeechWav}=await import('../src/features/ui/web/lib/camera-recording.ts')
+  const wav=encodeSpeechWav([Float32Array.from({length:16000},(_,i)=>.1*Math.sin(i/15))],16000),audio=validateSpeech({mimeType:'audio/wav',data:Buffer.from(wav).toString('base64')})
+  let calls=0;const controller=new AbortController()
+  const transcriber=createOpenAITranscriber({key:'synthetic-secret',fetchImpl:async(url,options)=>{calls++;assert.equal(url,'https://api.openai.com/v1/audio/transcriptions');assert.equal(options.signal,controller.signal);assert.equal(options.body.get('model'),'gpt-transcribe');assert.equal(options.body.get('file').type,'audio/wav');return {ok:true,json:async()=>({text:'What makes this stable?'})}}})
+  const result=await transcriber.transcribe(audio,controller.signal);assert.equal(calls,1);assert.equal(result.text,'What makes this stable?');assert.equal(result.cost.usd,SPEECH_PRICING.perMinuteUsd/60);assert.equal(result.cost.pricingVersion,SPEECH_PRICING.pricingVersion);assert.ok(!JSON.stringify(result).includes('synthetic-secret'))
+})
+
+test('transcription shares camera budget/call limits, rejects Learning, and can immediately precede vision',async()=>{
+  const {encodeSpeechWav}=await import('../src/features/ui/web/lib/camera-recording.ts')
+  const data={mimeType:'audio/wav',data:Buffer.from(encodeSpeechWav([Float32Array.from({length:16000},(_,i)=>.1*Math.sin(i/15))],16000)).toString('base64')}
+  const executor={id:'test',billing:'metered',async analyze(){return {text:'A brace.',usage:{inputTokens:1,outputTokens:1},cost:{usd:.0001,provenance:'list_price_estimate'}}}}
+  let calls=0;const transcriber={async transcribe(){calls++;return {text:'What makes it stable?',cost:{usd:.000075,provenance:'list_price_estimate',pricingVersion:'test-speech'}}}}
+  const ledgerPath=join(mkdtempSync(join(tmpdir(),'speech-budget-')),'ledger.json')
+  const service=createVisionService({executor,transcriber,ledgerPath,now:()=>0}),{id}=service.start({mode:'workspace',consent:true})
+  const speech=await service.transcribe(id,data);assert.equal(speech.metrics.calls,1);assert.ok(Math.abs(speech.metrics.totalUsd-.000075)<1e-9)
+  await assert.rejects(service.transcribe(id,data),/rate_limit/);assert.equal(calls,1)
+  service.question(id,{text:speech.text});const vision=await service.analyze(id,input());assert.equal(vision.metrics.calls,2);assert.ok(Math.abs(vision.metrics.totalUsd-.000175)<1e-9)
+  assert.ok(!readFileSync(ledgerPath,'utf8').includes(data.data))
+  const blocked=createVisionService({executor,transcriber,ledgerPath,learning:true});await assert.rejects(blocked.transcribe(id,data),/learning_camera_blocked/);assert.equal(calls,1)
+})
+
+test('unknown failed speech attempts retain reservations and cancellation aborts transcription',async()=>{
+  const {encodeSpeechWav}=await import('../src/features/ui/web/lib/camera-recording.ts')
+  const data={mimeType:'audio/wav',data:Buffer.from(encodeSpeechWav([Float32Array.from({length:16000},(_,i)=>.1*Math.sin(i/15))],16000)).toString('base64')}
+  let signal,release
+  const ledgerPath=join(mkdtempSync(join(tmpdir(),'speech-cancel-')),'ledger.json'),service=createVisionService({executor:{id:'test',analyze(){}},transcriber:{transcribe(audio,s){signal=s;return new Promise((resolve,reject)=>{release=reject})}},ledgerPath})
+  const {id}=service.start({mode:'workspace',consent:true});const pending=service.transcribe(id,data);service.stop(id);assert.equal(signal.aborted,true);release(Error('private provider body'));await assert.rejects(pending,/cancelled/)
+  assert.equal(JSON.parse(readFileSync(ledgerPath,'utf8')).reservedOrSpentUsd,.01)
+})

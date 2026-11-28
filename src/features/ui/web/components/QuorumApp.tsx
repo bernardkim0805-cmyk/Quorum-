@@ -129,7 +129,7 @@ export default function QuorumApp() {
   const [notice, setNotice] = useState<string | null>(null)
   const voiceNames = useRef(new Map<string, string>())
   const voiceHandler = useRef<((command: VoiceCommand) => Promise<VoiceResult>) | null>(null)
-  const [demoOpen, setDemoOpen] = useState(IS_DESKTOP)
+  const [demoOpen, setDemoOpen] = useState(IS_DESKTOP && process.env.NEXT_PUBLIC_QUORUM_CAMERA_PREVIEW !== '1')
   const demoVoice = useRef<((command: VoiceCommand) => Promise<VoiceResult>) | null>(null)
   const bindDemoVoice = useCallback((handler: (command: VoiceCommand) => Promise<VoiceResult>) => { demoVoice.current = handler }, [])
 
@@ -655,5 +655,6 @@ export default function QuorumApp() {
     </MotionConfig>
   )
 }
+
 
 

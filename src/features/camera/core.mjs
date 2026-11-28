@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { normalizeOutput } from './output.mjs'
+import { validateSpeech, SPEECH_LIMITS } from './speech.mjs'
 
 export const LIMITS = Object.freeze({ intervalMs: 5000, durationMs: 300000, calls: 60, sessionUsd: 0.5, totalUsd: process.env.QUORUM_CAMERA_PREVIEW === '1' ? 0.75 : 1, reserveUsd: 0.05, outputTokens: 1024, maxFrames: 12, windowMs: 30000, sampleMs: 500, bufferFrames: 60, bufferBytes: 6000000 })
 export class CameraError extends Error { constructor(code, status = 400) { super(code); this.code = code; this.status = status } }
@@ -32,11 +33,11 @@ export function validateInput(input) {
 }
 
 /** One controller per local server. Reservations survive failure/restart; private data never enters the ledger. */
-export function createVisionService({ executor, ledgerPath, now = Date.now, learning = false }) {
+export function createVisionService({ executor, transcriber, ledgerPath, now = Date.now, learning = false }) {
   if (!executor?.id || typeof executor.analyze !== 'function') throw new CameraError('executor_missing', 503)
   const reservation = executor.billing === 'local' ? 0 : LIMITS.reserveUsd
   const sessions = new Map()
-  let active = false, lastDispatch = -Infinity
+  let active = false, lastDispatch = -Infinity, lastSpeech = -Infinity
   let ledger = { reservedOrSpentUsd: 0 }
   try { ledger = JSON.parse(readFileSync(ledgerPath, 'utf8')); if (!Number.isFinite(ledger.reservedOrSpentUsd) || ledger.reservedOrSpentUsd < 0) throw Error() }
   catch (e) { if (e.code !== 'ENOENT') throw new CameraError('budget_ledger_invalid', 503) }
@@ -74,6 +75,26 @@ export function createVisionService({ executor, ledgerPath, now = Date.now, lear
   function latest(id, questionId) {
     const s = current(id), result = questionId ? s.answers.get(questionId) : s.latest
     return result && (!questionId || result.questionId === questionId) ? { status: 'ready', result } : { status: 'pending', result: null }
+  }
+  async function transcribe(id, raw) {
+    const s=current(id)
+    if(!transcriber)throw new CameraError('transcription_unavailable',503)
+    let audio
+    try{audio=validateSpeech(raw)}catch(e){throw new CameraError(e.message==='no_speech_detected'?'no_speech_detected':'invalid_audio')}
+    if(active||s.busy||now()-lastSpeech<LIMITS.intervalMs)throw new CameraError('rate_limit',429)
+    const reserve=SPEECH_LIMITS.reserveUsd
+    if(s.calls>=LIMITS.calls||s.spent+reserve>LIMITS.sessionUsd+1e-9||ledger.reservedOrSpentUsd+reserve>LIMITS.totalUsd+1e-9)throw new CameraError('budget_limit',429)
+    active=true;s.busy=true;lastSpeech=now();s.calls++;s.spent+=reserve;ledger.reservedOrSpentUsd+=reserve
+    const controller=new AbortController();s.controller=controller;const timer=setTimeout(()=>controller.abort(),25000)
+    try{
+      save()
+      const reply=await transcriber.transcribe(audio,controller.signal),cost=reply?.cost
+      if(typeof reply?.text!=='string'||!reply.text.trim()||reply.text.length>1000||cost?.provenance!=='list_price_estimate'||!Number.isFinite(cost.usd)||cost.usd<0||cost.usd>reserve)throw new CameraError('invalid_response',502)
+      s.spent+=cost.usd-reserve;ledger.reservedOrSpentUsd+=cost.usd-reserve;save()
+      if(controller.signal.aborted||!sessions.has(id))throw new CameraError('cancelled',409)
+      return {text:reply.text,metrics:{calls:s.calls,sessionUsd:s.spent,totalUsd:ledger.reservedOrSpentUsd,costUsd:cost.usd,costProvenance:cost.provenance,pricingVersion:cost.pricingVersion}}
+    }catch(e){if(controller.signal.aborted)throw new CameraError('cancelled_or_timeout',502);if(e instanceof CameraError)throw e;throw new CameraError('transcription_unavailable',502)}
+    finally{audio.bytes.fill(0);clearTimeout(timer);active=false;s.busy=false;s.controller=null}
   }
   async function analyze(id, raw) {
     if (learning) throw new CameraError('learning_camera_blocked', 403)
@@ -116,5 +137,5 @@ export function createVisionService({ executor, ledgerPath, now = Date.now, lear
     } catch (e) { if (controller.signal.aborted) throw new CameraError('cancelled_or_timeout', 502); if (e instanceof CameraError) throw e; throw new CameraError('provider_unavailable', 502) }
     finally { clearTimeout(timer); active = false; s.busy = false; s.controller = null }
   }
-  return { start, stop, analyze, question, interrupt, resume, latest, usage: () => ({ totalUsd: ledger.reservedOrSpentUsd }) }
+  return { start, stop, analyze, transcribe, question, interrupt, resume, latest, usage: () => ({ totalUsd: ledger.reservedOrSpentUsd }) }
 }

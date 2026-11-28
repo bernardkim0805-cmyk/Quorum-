@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id)
 const asset = path => new URL(path, document.baseURI).href
 const config = await fetch(asset('config')).then(r=>r.json())
 const camera = createBrowserCamera($('preview')), gate = createOutputGate()
-const hostEvents=new Set(['quorum:camera-state','quorum:status','quorum:ended','quorum:mic-request','quorum:compose','quorum:caption','quorum:user-question','quorum:artifact-request','quorum:gesture','quorum:control'])
+const hostEvents=new Set(['quorum:camera-state','quorum:status','quorum:transcript','quorum:ended','quorum:mic-request','quorum:compose','quorum:caption','quorum:user-question','quorum:artifact-request','quorum:gesture','quorum:control'])
 let session=null, enabled=false, busy=false, starting=false, ending=false, generation=0, history='', recognizer=null, lastVideoTime=-1, totalUsd=config.usage?.totalUsd||0, sessionUsd=0, calls=0, started=0, lastState=''
 function emit(name,detail){
   window.dispatchEvent(new CustomEvent(name,{detail}))
@@ -26,6 +26,27 @@ function sync(){
   if(serialized!==lastState){lastState=serialized;emit('quorum:camera-state',stateEvent)}
 }
 async function discardSession(){generation++;history='';const id=session;session=null;window.speechSynthesis?.cancel();if(id)await post('stop',{id}).catch(()=>{})}
+async function ensureSession(ticket,state){
+  if(session)return true
+  const created=await post('session',{consent:true,observationConsent:true,mode:'workspace',executor:'openai',scope:'observation'})
+  if(ticket!==generation||ending){await post('stop',{id:created.id});return false}
+  session=created.id;if(state.paused)await post('pause',{id:session});return true
+}
+function updateUsage(m){totalUsd=m.totalUsd;sessionUsd=m.sessionUsd;calls=m.calls;sync()}
+async function voice(audio){
+  if(busy||starting||ending||!enabled)return
+  if(config.learning){activity('Camera analysis is unavailable in Learning mode.');return}
+  if(!config.configured){activity('The server API connection is not configured.');return}
+  const ticket=generation;busy=true;activity('Transcribing…');sync();let text=''
+  try{
+    if(!await ensureSession(ticket,observation.state()))return
+    const result=await post('transcribe',{id:session,...audio});updateUsage(result.metrics)
+    if(ticket!==generation||ending)return
+    text=result.text;emit('quorum:transcript',{text})
+  }catch(e){const errors={no_speech_detected:'No speech detected. Please try again.',budget_limit:'Session allowance reached.',rate_limit:'One moment — please try again in a few seconds.'};if(!ending)activity(errors[e.message]||'Could not transcribe. Check the microphone and API connection.')}
+  finally{busy=false;sync()}
+  if(text&&ticket===generation&&!ending)await ask(text)
+}
 const observation=createObservationLoop({limits:config.limits,capture:async()=>{const frame=await camera.capture();return {timestamp:frame.timestamp,data:frame.previewUrl}},onStop:reason=>{if(!ending&&reason!=='ended')void end()},onError:()=>activity('Camera interrupted. End the session and try again.')})
 async function open(){
   if(starting||enabled||ending)return
@@ -59,11 +80,11 @@ async function ask(text){
   try{
     if(!frames.length){const frame=await camera.capture();frames=[{timestamp:frame.timestamp,data:frame.previewUrl}]}
     if(ticket!==generation||ending)return
-    if(!session){const created=await post('session',{consent:true,observationConsent:true,mode:'workspace',executor:'openai',scope:'observation'});if(ticket!==generation||ending){await post('stop',{id:created.id});return}session=created.id;if(state.paused)await post('pause',{id:session})}
+    if(!await ensureSession(ticket,state))return
     const question=await post('question',{id:session,text:text.trim(),source:'ui'});emit('quorum:user-question',{text:text.trim(),timestamp:new Date().toISOString()})
     if(ticket!==generation||ending)return
     const result=await post('analyze',{id:session,mode:'workspace',goal:'Answer the user about what is visible or what happened in these camera samples.',history,frames,answerQuestion:true})
-    totalUsd=result.metrics.totalUsd;sessionUsd=result.metrics.sessionUsd;calls=result.metrics.calls
+    updateUsage(result.metrics)
     if(ticket!==generation||ending||result.stale)return
     history=(result.presentation?.memory||result.observations||'').slice(-2000)
     emit('quorum:visual',result)
@@ -81,6 +102,7 @@ $('pause').onclick=pause;$('end').onclick=end;$('retry').onclick=open;$('mic').o
 window.addEventListener('message',e=>{
   if(e.origin!==window.location.origin||e.source!==window.parent||e.data?.type!=='quorum-camera-command')return
   if(e.data.action==='ask')void ask(e.data.text)
+  if(e.data.action==='voice')void voice(e.data.audio)
   if(e.data.action==='mic-state'){$('mic').dataset.listening=String(e.data.listening===true);$('mic').ariaLabel=e.data.listening?'Stop microphone':'Speak a question';if(!busy)activity(e.data.listening?'Listening…':'')}
   if(e.data.action==='status')activity(String(e.data.text||'').slice(0,160))
   if(e.data.action==='end')void end()
@@ -89,3 +111,4 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e
 document.addEventListener('visibilitychange',()=>{if(document.hidden)void end()});window.addEventListener('pagehide',()=>{void end()})
 setInterval(()=>{sync();const video=$('preview');if(!enabled||!observation.state().running||!recognizer||!video.videoWidth||video.currentTime===lastVideoTime)return;try{lastVideoTime=video.currentTime;const g=recognizer.recognizeForVideo(video,performance.now()).gestures.flat().filter(g=>['Open_Palm','Thumb_Up'].includes(g.categoryName)).sort((a,b)=>b.score-a.score)[0];gesture(g?({Open_Palm:'open_palm',Thumb_Up:'thumbs_up'})[g.categoryName]:'',g?.score||0,performance.now())}catch{recognizer=null}},120)
 sync();await open();void gestures()
+
