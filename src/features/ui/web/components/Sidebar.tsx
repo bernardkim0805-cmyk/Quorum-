@@ -179,7 +179,6 @@ export default function Sidebar({
                         </span>
                       </div>
                       <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px]">
-                        {p.tone === 'yours' && <LockIcon className="size-3 shrink-0 text-gate" />}
                         <span className={`min-w-0 truncate ${TONE[p.tone]}`}>{p.status}</span>
                         {now !== null && <span className="shrink-0 text-dim">· {when(p.updatedAt, now)}</span>}
                       </div>
@@ -190,7 +189,6 @@ export default function Sidebar({
               {shown.length === 0 && <li className="px-3 py-2 text-[13px] text-dim">No projects match “{query}”.</li>}
             </ul>
 
-            <p className="px-3 pt-2 text-[11px] text-dim">Example projects · sample data</p>
           </motion.nav>
         )}
       </AnimatePresence>

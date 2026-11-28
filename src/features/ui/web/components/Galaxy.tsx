@@ -5,14 +5,11 @@ import { Environment, Lightformer, OrbitControls } from '@react-three/drei'
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
-import LockIcon from './LockIcon'
-import { PROJECT_ID, type AgentBody, type GateState, type MarbleTexture, type OrbState } from '@/lib/galaxy'
+import { PROJECT_ID, type AgentBody, type MarbleTexture, type OrbState } from '@/lib/galaxy'
 import { bubblePositions, swirlGeometry } from '@/lib/marble'
 import { HUB_NAME } from '@/lib/mock'
 
 type Registry = Map<string, { obj: THREE.Object3D; r: number }>
-
-export const GATE_ID = 'gate'
 
 interface GalaxyProps {
   agents: AgentBody[]
@@ -20,7 +17,6 @@ interface GalaxyProps {
   onFocus: (id: string) => void
   reduceMotion: boolean
   projectStatus: string
-  gate: GateState | null
   complete: boolean
   /** Pixels covered on the left (the project sidebar); the scene re-centres in the space that's left. */
   leftInset?: number
@@ -30,7 +26,6 @@ const HOME = new THREE.Vector3(0, 23, 43)
 const PROJECT_RADIUS = 3
 const HUB_GLASS = '#CFE3F2' // clear, faintly blue glass: the hub holds every colour, so it owns none
 const HUB_DOT = '#6B8FB0'
-const GATE_COLOUR = '#E26B1B'
 const INK = '#0E1526'
 const WHITE = new THREE.Color('#ffffff')
 
@@ -277,79 +272,6 @@ function Agent({ a, focused, registry, onFocus, slow }: { a: AgentBody; focused:
   )
 }
 
-/** Dashed tether from the Tutor to the agent holding the locked work. It bows around the hub, never through it. */
-function GateTether({ registry, from, to, slow }: { registry: MutableRefObject<Registry>; from: string; to: string; slow: number }) {
-  const N = 40
-  const line = useMemo(() => {
-    const g = new THREE.BufferGeometry().setFromPoints(Array.from({ length: N + 1 }, () => new THREE.Vector3()))
-    const m = new THREE.LineDashedMaterial({ color: GATE_COLOUR, dashSize: 0.6, gapSize: 0.45, transparent: true, opacity: 0.95, depthWrite: false })
-    return new THREE.Line(g, m)
-  }, [])
-  const mid = useMemo(() => {
-    const o = new THREE.Object3D()
-    // spots along the curve the gate tag may sit, best first; LabelSync takes the first that collides with no other label
-    o.userData.candidates = GATE_SPOTS.map(() => new THREE.Vector3())
-    return o
-  }, [])
-  const a = useMemo(() => new THREE.Vector3(), [])
-  const b = useMemo(() => new THREE.Vector3(), [])
-  const ctrl = useMemo(() => new THREE.Vector3(), [])
-  const pts = useMemo(() => Array.from({ length: N + 1 }, () => new THREE.Vector3()), [])
-  const curve = useMemo(() => new THREE.QuadraticBezierCurve3(a, ctrl, b), [a, ctrl, b])
-
-  useEffect(() => {
-    registry.current.set(GATE_ID, { obj: mid, r: 0.4 })
-    return () => void registry.current.delete(GATE_ID)
-  }, [registry, mid])
-  useEffect(
-    () => () => {
-      line.geometry.dispose()
-      ;(line.material as THREE.Material).dispose()
-    },
-    [line],
-  )
-
-  useFrame(() => {
-    const p = registry.current.get(from)
-    const q = registry.current.get(to)
-    if (!p || !q) return void (line.visible = false)
-    line.visible = true
-    p.obj.getWorldPosition(a)
-    q.obj.getWorldPosition(b)
-    // bow the curve away from the hub: push the control point out until the arc clears the centre marble
-    ctrl.copy(a).add(b).multiplyScalar(0.5)
-    ctrl.y = 0
-    const flat = ctrl.length()
-    const clear = PROJECT_RADIUS * 2.6
-    if (flat < clear) {
-      if (flat < 1e-3) ctrl.set(-(b.z - a.z), 0, b.x - a.x) // straight through the middle: bow sideways
-      ctrl.setLength(clear * 2 - flat)
-    }
-    // stop short of each marble's surface
-    const da = ctrl.clone().sub(a).normalize()
-    const db = ctrl.clone().sub(b).normalize()
-    a.addScaledVector(da, p.r * 1.3)
-    b.addScaledVector(db, q.r * 1.3)
-    for (let i = 0; i <= N; i++) curve.getPoint(i / N, pts[i])
-    line.geometry.setFromPoints(pts)
-    line.computeLineDistances()
-    // flowing dashes toward the locked agent
-    const dist = line.geometry.getAttribute('lineDistance') as THREE.BufferAttribute
-    const shift = (performance.now() / 1000) * 1.2 * slow
-    for (let i = 0; i <= N; i++) dist.setX(i, dist.getX(i) - shift)
-    dist.needsUpdate = true
-    curve.getPoint(0.5, mid.position)
-    GATE_SPOTS.forEach((t, i) => curve.getPoint(t, mid.userData.candidates[i]))
-  })
-  return (
-    <>
-      <primitive object={line} raycast={() => null} />
-      <primitive object={mid} />
-    </>
-  )
-}
-
-const GATE_SPOTS = [0.5, 0.36, 0.64, 0.24, 0.76]
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
@@ -445,7 +367,7 @@ type LabelEls = MutableRefObject<Map<string, HTMLButtonElement>>
 
 /**
  * Plain DOM labels, moved under their marble every frame (cheaper and calmer than one React root per label).
- * Labels that would overlap are nudged down; the gate tag takes the first spot on its tether that is clear.
+ * Labels that would overlap are nudged down.
  */
 function LabelSync({ registry, labels, focusedId }: { registry: MutableRefObject<Registry>; labels: LabelEls; focusedId: string | null }) {
   const camera = useThree((s) => s.camera)
@@ -464,9 +386,7 @@ function LabelSync({ registry, labels, focusedId }: { registry: MutableRefObject
       el.style.display = 'flex'
       el.style.transform = `translate(${x}px, ${y}px)`
     }
-    let gateEl: HTMLButtonElement | undefined
     labels.current.forEach((el, id) => {
-      if (id === GATE_ID) return void (gateEl = el)
       const body = registry.current.get(id)
       // the focused marble already has the panel; its label would sit on top of it
       if (!body || id === focusedId) return void (el.style.display = 'none')
@@ -485,31 +405,11 @@ function LabelSync({ registry, labels, focusedId }: { registry: MutableRefObject
       placed.push(r)
       show(el, r.x, r.y)
     })
-    if (gateEl) {
-      const mid = registry.current.get(GATE_ID)?.obj
-      const spots: THREE.Vector3[] | undefined = mid?.userData.candidates
-      if (!mid || !spots) return void (gateEl.style.display = 'none')
-      const w = gateEl.offsetWidth || 160
-      const h = gateEl.offsetHeight || 28
-      let best: { x: number; y: number } | null = null
-      for (const v of spots) {
-        const s = toScreen(v)
-        if (!s.ok) continue
-        const r = { x: s.x - w / 2, y: s.y - h / 2, w, h }
-        if (!best) best = r
-        if (!hits(r)) {
-          best = r
-          break
-        }
-      }
-      if (best) show(gateEl, best.x, best.y)
-      else gateEl.style.display = 'none'
-    }
   })
   return null
 }
 
-export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, projectStatus, gate, complete, leftInset = 0 }: GalaxyProps) {
+export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, projectStatus, complete, leftInset = 0 }: GalaxyProps) {
   const registry = useRef<Registry>(new Map())
   const labels = useRef(new Map<string, HTMLButtonElement>())
   const slow = reduceMotion ? 0.2 : 1
@@ -517,7 +417,6 @@ export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, proje
     if (el) labels.current.set(id, el)
     else labels.current.delete(id)
   }
-  const showTether = !!gate && !gate.passed && !!gate.gateAgentId && !!gate.lockedAgentId && gate.gateAgentId !== gate.lockedAgentId
   const items = [
     { id: PROJECT_ID, name: HUB_NAME, role: 'hub', sub: projectStatus, colour: HUB_DOT },
     ...agents.map((a) => ({ id: a.id, name: a.name, role: a.accessShort, sub: a.status, colour: a.c2 })),
@@ -542,7 +441,6 @@ export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, proje
         {agents.map((a) => (
           <Agent key={a.id} a={a} focused={focusedId === a.id} registry={registry} onFocus={onFocus} slow={slow} />
         ))}
-        {showTether && <GateTether registry={registry} from={gate!.gateAgentId!} to={gate!.lockedAgentId!} slow={slow} />}
         <CameraRig registry={registry} focusedId={focusedId} reduceMotion={reduceMotion} />
         <LabelSync registry={registry} labels={labels} focusedId={focusedId} />
         <ViewInset inset={leftInset} reduceMotion={reduceMotion} />
@@ -564,19 +462,6 @@ export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, proje
             <span className="text-dim">· {l.sub}</span>
           </button>
         ))}
-        {showTether && (
-          <button
-            ref={labelRef(GATE_ID)}
-            type="button"
-            onClick={() => gate?.gateAgentId && onFocus(gate.gateAgentId)}
-            aria-label={`${gate!.lockedTitle} is locked until you explain ${gate!.gate.concept}. Open the concept check`}
-            style={{ display: 'none' }}
-            className="pointer-events-auto absolute left-0 top-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-gate/40 bg-surface py-1 pl-2 pr-2.5 text-[13px] font-semibold text-gate-ink shadow-[0_1px_2px_rgba(14,21,38,.06),0_4px_12px_-4px_rgba(14,21,38,.12)] transition-colors hover:border-gate/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
-          >
-            <LockIcon className="size-3.5" />
-            {gate!.lockedTitle} locked
-          </button>
-        )}
       </div>
     </>
   )

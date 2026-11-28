@@ -1,9 +1,10 @@
 'use client'
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { OrchestrationPlan, UserRequest, WorkItem } from '../../../../types'
-import { formatTokens, isGateItem, isLocked, progressOf, timeAgo, type AgentBody, type GateState } from '@/lib/galaxy'
+import { formatTokens, progressOf, timeAgo, type AgentBody } from '@/lib/galaxy'
+import { decisionFor, type GuardDecision, type Guardrails, type SessionPolicy } from '@/lib/justin'
 import LockIcon from './LockIcon'
 import { HUB_NAME } from '@/lib/mock'
 import { ACCESS_LONG, STEP_TYPES, formatUsd, qualityBar, type QualityCell, type RoutingPreset, type StepMeta, type StepType } from '@/lib/bernard'
@@ -12,14 +13,23 @@ type Detail =
   | { kind: 'project'; title: string; request: UserRequest | null; plan: OrchestrationPlan | null; agentCount: number }
   | { kind: 'agent'; agent: AgentBody; index: number; total: number }
 
-const PILL: Record<'done' | 'running' | 'queued' | 'locked' | 'yours', string> = {
+type PillKind = WorkItem['status'] | Exclude<GuardDecision, 'allowed'>
+const PILL: Record<PillKind, string> = {
   done: 'bg-done-wash text-done-ink',
   running: 'bg-acc-wash text-acc',
   queued: 'bg-ground text-dim',
   locked: 'bg-gate-wash text-gate-ink',
-  yours: 'bg-gate-ink text-surface',
+  'guidance-only': 'bg-ground text-ink',
+  blocked: 'bg-ground text-dim',
 }
-const PILL_TEXT = { done: 'Done', running: 'Running', queued: 'Queued', locked: 'Locked', yours: 'Your turn' }
+const PILL_TEXT: Record<PillKind, string> = {
+  done: 'Done',
+  running: 'Running',
+  queued: 'Queued',
+  locked: 'Locked',
+  'guidance-only': 'Hint only',
+  blocked: 'Blocked',
+}
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -83,14 +93,14 @@ function QualityTable({ quality }: { quality: Partial<Record<StepType, QualityCe
 
 function WorkList({
   items,
-  gate,
+  guard,
   steps,
   quality,
   preset,
   showCost,
 }: {
   items: WorkItem[]
-  gate: GateState | null
+  guard: Guardrails
   steps: Record<string, StepMeta>
   quality: Partial<Record<StepType, QualityCell>>
   preset: RoutingPreset
@@ -100,9 +110,10 @@ function WorkList({
   return (
     <ul className="mt-4 space-y-2">
       {items.map((w) => {
-        const locked = isLocked(w, gate)
-        const yours = isGateItem(w, gate) && w.status !== 'done'
-        const pill = locked ? 'locked' : yours ? 'yours' : w.status
+        const decision = w.status === 'done' ? 'allowed' : decisionFor(guard, w.id)
+        const locked = decision === 'locked'
+        const pill: PillKind = decision === 'allowed' ? w.status : decision
+        const hint = decision === 'guidance-only' ? guard.policies[w.id]?.hint : undefined
         return (
           <li key={w.id} className={`rounded-xl border p-3 ${locked ? 'border-gate/35 bg-gate-wash/60' : 'border-line bg-ground/60'}`}>
             <div className="flex items-start justify-between gap-2">
@@ -118,9 +129,9 @@ function WorkList({
               </p>
             )}
             <p className="mt-1 text-sm leading-normal text-dim">{w.description}</p>
-            {locked && gate && (
-              <p className="mt-1.5 text-[12px] text-gate-ink">Unlocks after you explain {gate.gate.concept}.</p>
-            )}
+            {locked && <p className="mt-1.5 text-[12px] text-gate-ink">Unlocks after you pass its quiz.</p>}
+            {hint && <p className="mt-1.5 text-[12px] text-ink">Hint: {hint}</p>}
+            {decision === 'blocked' && <p className="mt-1.5 text-[12px] text-dim">Your course doesn’t allow help on this part.</p>}
             {steps[w.id] && (
               <p className="mt-1.5 text-[12px]">
                 <QualityLine cell={quality[steps[w.id].stepType]} bar={qualityBar(steps[w.id].stepType, steps[w.id].difficulty, preset)} />
@@ -136,61 +147,95 @@ function WorkList({
   )
 }
 
-const wordCount = (s: string) => s.trim().split(/\s+/).filter(Boolean).length
+/**
+ * The assignment quiz from Justin's Student Guardrails: a locked item runs only after the student
+ * passes its host-reviewed quiz. One attempt per item, as in his work session.
+ */
+function QuizCard({
+  title,
+  policy,
+  passed,
+  attempted,
+  onAnswer,
+}: {
+  title: string
+  policy: SessionPolicy
+  passed: boolean
+  attempted: boolean
+  onAnswer: (optionId: string) => void
+}) {
+  const [choice, setChoice] = useState<string | null>(null)
+  const [showHint, setShowHint] = useState(false)
+  const name = useId()
+  const quiz = policy.quiz
+  if (!quiz) return null
 
-/** The learn gate: the student explains the concept in their own words before the locked part builds. */
-function ConceptCheck({ gate, onPass }: { gate: GateState; onPass: () => void }) {
-  const [answer, setAnswer] = useState('')
-  const [hint, setHint] = useState<string | null>(null)
-
-  if (gate.passed) {
+  if (passed) {
     return (
       <div className="mt-4 rounded-2xl border border-done-ink/20 bg-done-wash p-3.5 text-sm leading-relaxed text-done-ink">
-        Unlocked. You explained {gate.gate.concept}, so “{gate.lockedTitle}” is building now.
+        Unlocked. You passed the quiz, so “{title}” can be built now.
+      </div>
+    )
+  }
+  if (attempted) {
+    return (
+      <div className="mt-4 rounded-2xl border border-gate/40 bg-gate-wash p-3.5 text-sm leading-relaxed">
+        <p className="font-medium text-gate-ink">Not quite. “{title}” stays locked.</p>
+        <p className="mt-1 text-ink">Hint: {quiz.hint}</p>
+        <p className="mt-1.5 text-[12px] text-dim">The quiz allows one attempt. Ask your instructor about a retry.</p>
       </div>
     )
   }
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    if (wordCount(answer) < 12) {
-      setHint('Say a bit more: a sentence or two in your own words. There’s no wrong answer here.')
-      return
-    }
-    setHint(null)
-    onPass()
+    if (choice) onAnswer(choice)
   }
 
   return (
     <form onSubmit={submit} className="mt-4 rounded-2xl border border-gate/40 bg-gate-wash p-3.5">
       <div className="flex items-center gap-1.5 text-[12px] font-medium text-gate-ink">
         <LockIcon className="size-3.5" />
-        “{gate.lockedTitle}” is locked until you explain it
+        “{title}” is locked until you pass this quiz
       </div>
-      <label htmlFor="concept-answer" className="mt-2 block text-sm leading-relaxed text-ink">
-        {gate.gate.question}
-      </label>
-      <textarea
-        id="concept-answer"
-        value={answer}
-        onChange={(e) => setAnswer(e.target.value)}
-        rows={4}
-        placeholder="Type or say it in your own words…"
-        aria-describedby={hint ? 'concept-hint' : undefined}
-        className="mt-2.5 w-full resize-none rounded-xl border border-line bg-ground p-2.5 text-sm leading-relaxed text-ink outline-none placeholder:text-dim focus-visible:border-gate"
-      />
-      {hint && (
-        <p id="concept-hint" role="status" className="mt-1.5 text-[12px] text-gate-ink">
-          {hint}
-        </p>
+      <fieldset className="mt-2">
+        <legend className="text-sm leading-relaxed text-ink">{quiz.question}</legend>
+        <div className="mt-2 space-y-1.5">
+          {quiz.options.map((o) => (
+            <label
+              key={o.id}
+              className={`flex min-h-11 cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 text-sm leading-snug transition-colors ${
+                choice === o.id ? 'border-gate-ink bg-surface' : 'border-line bg-surface/70 hover:bg-surface'
+              }`}
+            >
+              <input
+                type="radio"
+                name={name}
+                value={o.id}
+                checked={choice === o.id}
+                onChange={() => setChoice(o.id)}
+                className="mt-0.5 accent-[var(--color-gate-ink)]"
+              />
+              <span className="text-ink">{o.text}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {showHint ? (
+        <p className="mt-2 text-[13px] text-ink">Hint: {quiz.hint}</p>
+      ) : (
+        <button type="button" onClick={() => setShowHint(true)} className="mt-2 cursor-pointer text-[13px] font-medium text-gate-ink underline underline-offset-2">
+          Show a hint
+        </button>
       )}
       <button
         type="submit"
-        className="mt-2.5 min-h-11 w-full cursor-pointer rounded-xl bg-gate-ink text-sm font-semibold text-surface transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gate-ink"
+        disabled={!choice}
+        className="mt-2.5 min-h-11 w-full cursor-pointer rounded-xl bg-gate-ink text-sm font-semibold text-surface transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gate-ink disabled:cursor-not-allowed disabled:opacity-50"
       >
-        Check my explanation
+        Submit answer
       </button>
-      <p className="mt-2 text-[11px] leading-snug text-dim">The Tutor gives hints, never the answer.</p>
+      <p className="mt-2 text-[11px] leading-snug text-dim">You get one attempt.</p>
     </form>
   )
 }
@@ -201,7 +246,7 @@ interface Routing {
   apiSpendUsd: number
 }
 
-function Body({ d, onBack, isSample, gate, onPassGate, routing }: { d: Detail; onBack: () => void; isSample: boolean; gate: GateState | null; onPassGate: () => void; routing: Routing }) {
+function Body({ d, onBack, isSample, guard, onAnswer, routing }: { d: Detail; onBack: () => void; isSample: boolean; guard: Guardrails; onAnswer: (itemId: string, optionId: string) => void; routing: Routing }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const key = d.kind === 'project' ? 'project' : d.agent.id
   useEffect(() => {
@@ -226,7 +271,9 @@ function Body({ d, onBack, isSample, gate, onPassGate, routing }: { d: Detail; o
         <Progress value={progressOf(items)} />
         <Row label="Agents" value={String(d.agentCount)} />
         <Row label="Parts done" value={`${items.filter((w) => w.status === 'done').length} of ${items.length}`} />
-        {gate && <Row label="Your part" value={gate.passed ? `${gate.gate.concept} · unlocked` : `${gate.gate.concept} · waiting on you`} />}
+        {items.some((w) => guard.policies[w.id]?.quiz) && (
+          <Row label="Locked parts" value={String(items.filter((w) => w.status !== 'done' && decisionFor(guard, w.id) === 'locked').length)} />
+        )}
         <Row label="Routing preset" value={routing.preset} />
         <Row label="Est. tokens" value={formatTokens(tokens)} />
         <Row label="Est. API spend" value={formatUsd(routing.apiSpendUsd)} />
@@ -236,7 +283,7 @@ function Body({ d, onBack, isSample, gate, onPassGate, routing }: { d: Detail; o
     )
   }
   const a = d.agent
-  const isGateAgent = !!gate && gate.gateAgentId === a.id
+  const quizzed = a.items.filter((w) => guard.policies[w.id]?.quiz && (w.status !== 'done' || guard.passed.includes(w.id)))
   return (
     <>
       <h2 ref={heading} tabIndex={-1} className="mt-1 flex items-center gap-2.5 text-[28px] font-semibold leading-tight tracking-[-0.02em] outline-none">
@@ -248,14 +295,23 @@ function Body({ d, onBack, isSample, gate, onPassGate, routing }: { d: Detail; o
       {a.needsConsent && (
         <p className="mt-2 inline-flex rounded-full border border-line bg-ground px-2.5 py-1 text-[12px] font-medium text-ink">Paid per token · asks before spending</p>
       )}
-      {isGateAgent && gate && <ConceptCheck gate={gate} onPass={onPassGate} />}
+      {quizzed.map((w) => (
+        <QuizCard
+          key={w.id}
+          title={w.title}
+          policy={guard.policies[w.id]}
+          passed={guard.passed.includes(w.id)}
+          attempted={guard.attempted.includes(w.id)}
+          onAnswer={(optionId) => onAnswer(w.id, optionId)}
+        />
+      ))}
       <Progress value={a.progress} />
       <Row label="Status" value={a.status} />
       <Row label="Steps done" value={`${a.items.filter((w) => w.status === 'done').length} of ${a.items.length}`} />
       <Row label="Plan" value={a.planConfirmed ? 'Confirmed' : 'Not confirmed · free-tier limits assumed'} />
       <Row label="Est. tokens" value={formatTokens(a.tokens)} />
       <QualityTable quality={a.quality} />
-      <WorkList items={a.items} gate={gate} steps={routing.steps} quality={a.quality} preset={routing.preset} showCost={a.needsConsent} />
+      <WorkList items={a.items} guard={guard} steps={routing.steps} quality={a.quality} preset={routing.preset} showCost={a.needsConsent} />
       <BackButton onBack={onBack} isSample={isSample} />
     </>
   )
@@ -271,7 +327,6 @@ function BackButton({ onBack, isSample }: { onBack: () => void; isSample: boolea
       >
         Back to overview
       </button>
-      {isSample && <div className="mt-3 text-xs text-dim">Example project</div>}
     </>
   )
 }
@@ -280,15 +335,15 @@ export default function DetailPanel({
   detail,
   onBack,
   isSample,
-  gate,
-  onPassGate,
+  guard,
+  onAnswer,
   routing,
 }: {
   detail: Detail | null
   onBack: () => void
   isSample: boolean
-  gate: GateState | null
-  onPassGate: () => void
+  guard: Guardrails
+  onAnswer: (itemId: string, optionId: string) => void
   routing: Routing
 }) {
   const reduce = useReducedMotion()
@@ -306,7 +361,7 @@ export default function DetailPanel({
             max-sm:inset-x-2.5 max-sm:bottom-2.5 max-sm:max-h-[55%]
             sm:right-5 sm:top-5 sm:max-h-[calc(100%-40px)] sm:w-[360px]"
         >
-          <Body d={detail} onBack={onBack} isSample={isSample} gate={gate} onPassGate={onPassGate} routing={routing} />
+          <Body d={detail} onBack={onBack} isSample={isSample} guard={guard} onAnswer={onAnswer} routing={routing} />
         </motion.aside>
       )}
     </AnimatePresence>

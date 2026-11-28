@@ -1,8 +1,8 @@
 import type { AgentContract, OrchestrationPlan, UserRequest, WorkItem } from '../../../../types'
-import type { LearnGate } from './mock'
-import { ACCESS_SHORT, COST, QUALITY, REGISTRATIONS, requiresConsent, type AccessMode, type QualityCell, type StepType } from './bernard'
+import { decisionFor, type Guardrails } from './justin'
+import { ACCESS_SHORT, COST, QUALITY, REGISTERED, REGISTRATIONS, requiresConsent, type AccessMode, type AgentProvider, type QualityCell, type StepType } from './bernard'
 
-export type AgentStatus = 'Done' | 'Working' | 'Queued' | 'Offline' | 'Your turn' | 'Locked'
+export type AgentStatus = 'Done' | 'Working' | 'Queued' | 'Offline' | 'Hint only' | 'Locked'
 export type OrbState = 'queued' | 'working' | 'done' | 'waiting'
 export type MarbleTexture = 'flame' | 'wave' | 'stripes' | 'disk' | 'rainbow'
 
@@ -31,30 +31,38 @@ export interface AgentBody {
   phase: number
 }
 
-// Each agent gets its own marble so they can be told apart at a glance, not just by colour.
-const TEXTURES: Record<string, MarbleTexture> = { 'claude-code': 'flame', codex: 'wave', gemini: 'stripes', 'local-model': 'disk' }
 const SPARE_TEXTURES: MarbleTexture[] = ['flame', 'wave', 'stripes', 'disk']
 // Starting angles on each orbit, spread so the marbles begin evenly around the centre.
 const PHASES = [0.5, 2.4, 3.6, 5.85, 1.4, 4.6]
 
-// Colour belongs to the agent, not its slot, so the local model (which runs the learn-gate check) is always the warm one.
-const AGENT_COLOURS: Record<string, [string, string]> = {
-  'claude-code': ['#CFE8FF', '#3D8BFF'],
-  codex: ['#EAD9FF', '#9B5CFF'],
-  gemini: ['#D4FFF1', '#1FC99A'],
-  'local-model': ['#FFE7CC', '#FF8A3D'],
+// Look follows the provider family, so any newly registered model gets one automatically.
+// Two agents from the same family get different shades so they stay apart.
+const FAMILY: Record<AgentProvider, { colours: Array<[string, string]>; texture: MarbleTexture }> = {
+  claude: { colours: [['#CFE8FF', '#3D8BFF'], ['#D9F3FF', '#22B8E0']], texture: 'flame' },
+  codex: { colours: [['#EAD9FF', '#9B5CFF'], ['#FFD6E4', '#FF4F8B']], texture: 'wave' },
+  'custom-api': { colours: [['#D4FFF1', '#1FC99A'], ['#F2FFCC', '#A8D400'], ['#FFD6E4', '#FF4F8B']], texture: 'stripes' },
+  'local-model': { colours: [['#FFE7CC', '#FF8A3D'], ['#FFF1C2', '#E0A800']], texture: 'disk' },
 }
 const SPARE: Array<[string, string]> = [
   ['#FFD6E4', '#FF4F8B'],
   ['#F2FFCC', '#A8D400'],
   ['#D9F3FF', '#22B8E0'],
 ]
-export const colourFor = (id: string): [string, string] => {
-  if (AGENT_COLOURS[id]) return AGENT_COLOURS[id]
+
+/** Which shade within its family an agent gets: its position among registered agents of that provider. */
+function lookFor(id: string): { colours: [string, string]; texture: MarbleTexture } {
+  const reg = REGISTRATIONS[id]
+  if (reg) {
+    const fam = FAMILY[reg.provider]
+    const nth = REGISTERED.filter((a) => a.provider === reg.provider).findIndex((a) => a.agentId === id)
+    return { colours: fam.colours[Math.max(0, nth) % fam.colours.length], texture: fam.texture }
+  }
   let h = 0
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0
-  return SPARE[Math.abs(h) % SPARE.length]
+  return { colours: SPARE[Math.abs(h) % SPARE.length], texture: SPARE_TEXTURES[Math.abs(h) % SPARE_TEXTURES.length] }
 }
+
+export const colourFor = (id: string): [string, string] => lookFor(id).colours
 
 export const PROJECT_ID = 'project'
 
@@ -63,43 +71,24 @@ export function progressOf(items: WorkItem[]): number {
   return Math.round((items.filter((w) => w.status === 'done').length / items.length) * 100)
 }
 
-export interface GateState {
-  gate: LearnGate
-  passed: boolean
-  gateAgentId: string | null
-  lockedAgentId: string | null
-  lockedTitle: string
+/** Done, or settled by the guardrails without an agent (hint only, blocked): nothing more will run. */
+export const isSettled = (w: WorkItem, g: Guardrails) => {
+  const d = decisionFor(g, w.id)
+  return w.status === 'done' || d === 'guidance-only' || d === 'blocked'
 }
 
-export function gateState(plan: OrchestrationPlan | null, gate: LearnGate | null): GateState | null {
-  if (!plan || !gate) return null
-  const gateItem = plan.workItems.find((w) => w.id === gate.gateItemId)
-  const locked = plan.workItems.find((w) => w.id === gate.lockedItemId)
-  if (!gateItem || !locked) return null
-  return {
-    gate,
-    passed: gateItem.status === 'done',
-    gateAgentId: gateItem.assignedAgentId,
-    lockedAgentId: locked.assignedAgentId,
-    lockedTitle: locked.title,
-  }
-}
-
-export const isLocked = (w: WorkItem, g: GateState | null) => !!g && !g.passed && w.id === g.gate.lockedItemId
-export const isGateItem = (w: WorkItem, g: GateState | null) => !!g && w.id === g.gate.gateItemId
-
-function statusOf(agent: AgentContract | undefined, items: WorkItem[], g: GateState | null): [AgentStatus, OrbState] {
+function statusOf(agent: AgentContract | undefined, items: WorkItem[], g: Guardrails): [AgentStatus, OrbState] {
   if (agent?.status === 'offline') return ['Offline', 'queued']
   if (items.length && items.every((w) => w.status === 'done')) return ['Done', 'done']
   if (items.some((w) => w.status === 'running')) return ['Working', 'working']
   const open = items.filter((w) => w.status !== 'done')
-  if (open.some((w) => isGateItem(w, g))) return ['Your turn', 'waiting']
-  if (open.length && open.every((w) => isLocked(w, g))) return ['Locked', 'queued']
+  if (open.some((w) => decisionFor(g, w.id) === 'locked')) return ['Locked', 'waiting']
+  if (open.length && open.every((w) => isSettled(w, g))) return ['Hint only', 'queued']
   return ['Queued', 'queued']
 }
 
 /** Turn a plan into orbs: one per agent that has work, in the order agents first appear. */
-export function buildAgentBodies(plan: OrchestrationPlan | null, directory: AgentContract[], g: GateState | null): AgentBody[] {
+export function buildAgentBodies(plan: OrchestrationPlan | null, directory: AgentContract[], g: Guardrails): AgentBody[] {
   if (!plan) return []
   const order: string[] = []
   for (const w of plan.workItems) if (!order.includes(w.assignedAgentId)) order.push(w.assignedAgentId)
@@ -118,7 +107,7 @@ export function buildAgentBodies(plan: OrchestrationPlan | null, directory: Agen
       planConfirmed: REGISTRATIONS[id]?.planConfirmed ?? false,
       needsConsent: REGISTRATIONS[id] ? requiresConsent(REGISTRATIONS[id].mode) : false,
       quality: QUALITY[id] ?? {},
-      texture: TEXTURES[id] ?? SPARE_TEXTURES[i % SPARE_TEXTURES.length],
+      texture: lookFor(id).texture,
       capabilities: agent?.capabilities ?? [],
       status,
       orb,

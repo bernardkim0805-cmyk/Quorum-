@@ -51,12 +51,43 @@ export const ACCESS_LONG: Record<AccessMode, string> = {
 /** Paid modes are never chosen silently (registration.ts: requiresConsent). */
 export const requiresConsent = (mode: AccessMode) => mode === 'api-key'
 
-export const REGISTRATIONS: Record<string, RegistrationRecord> = {
-  'claude-code': { agentId: 'claude-code', provider: 'claude', mode: 'cli-subscription', planConfirmed: true, registeredAt: '2026-11-28T09:40:00Z' },
-  codex: { agentId: 'codex', provider: 'codex', mode: 'cli-free', planConfirmed: false, registeredAt: '2026-11-28T09:42:00Z' },
-  gemini: { agentId: 'gemini', provider: 'custom-api', mode: 'api-key', planConfirmed: true, registeredAt: '2026-11-28T09:45:00Z' },
-  'local-model': { agentId: 'local-model', provider: 'local-model', mode: 'local-model', planConfirmed: true, registeredAt: '2026-11-28T09:47:00Z' },
+/**
+ * A registered agent as the UI shows it: Bernard's RegistrationRecord plus the model behind it.
+ * The display name always comes from the model, never from a role, so whatever is registered
+ * (a CLI agent, a local model, any API) shows up under its own name.
+ */
+export interface RegisteredAgent extends RegistrationRecord {
+  /** The model's own name, e.g. "llama3.2" for a local model or "Gemini" for a custom API. */
+  model?: string
 }
+
+/** Provider labels from registration.ts DEFAULT_PROFILES; custom APIs and local models use their model name. */
+const PROVIDER_LABEL: Record<AgentProvider, string> = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  'local-model': 'Local model',
+  'custom-api': 'Custom API',
+}
+
+export function displayName(a: RegisteredAgent): string {
+  if (a.model) return a.model
+  return PROVIDER_LABEL[a.provider]
+}
+
+/**
+ * Sample registrations, in the shape bernard/claude saves to .local/agents.json. The local model's
+ * default matches main's integration host (Ollama, llama3.2). Swap in the real store when it merges.
+ */
+export const REGISTERED: RegisteredAgent[] = [
+  { agentId: 'claude-code', provider: 'claude', mode: 'cli-subscription', planConfirmed: true, registeredAt: '2026-11-28T09:40:00Z' },
+  { agentId: 'codex', provider: 'codex', mode: 'cli-free', planConfirmed: false, registeredAt: '2026-11-28T09:42:00Z' },
+  { agentId: 'gemini', provider: 'custom-api', mode: 'api-key', planConfirmed: true, registeredAt: '2026-11-28T09:45:00Z', model: 'Gemini' },
+  { agentId: 'local-model', provider: 'local-model', mode: 'local-model', planConfirmed: true, registeredAt: '2026-11-28T09:47:00Z', model: 'llama3.2' },
+  { agentId: 'gpt', provider: 'custom-api', mode: 'api-key', planConfirmed: true, registeredAt: '2026-11-28T10:02:00Z', model: 'GPT' },
+  { agentId: 'qwen-coder', provider: 'local-model', mode: 'local-model', planConfirmed: true, registeredAt: '2026-11-28T10:05:00Z', model: 'Qwen2.5 Coder' },
+]
+
+export const REGISTRATIONS: Record<string, RegisteredAgent> = Object.fromEntries(REGISTERED.map((a) => [a.agentId, a]))
 
 // ---------- bernard/codex: routing step types and the quality learner ----------
 
@@ -83,6 +114,8 @@ export const QUALITY: Record<string, Partial<Record<StepType, QualityCell>>> = {
   codex: { code: { score: 4.3, samples: 37 }, plan: { score: 3.8, samples: 12 }, check: { score: 3.9, samples: 9 } },
   gemini: { code: { score: 4.0, samples: 26 }, research: { score: 4.4, samples: 18 }, summarize: { score: 4.2, samples: 14 } },
   'local-model': { check: { score: 3.6, samples: 11 }, summarize: { score: 3.4, samples: 8 }, write: { score: 3.1, samples: 6 } },
+  gpt: { code: { score: 4.3, samples: 21 }, write: { score: 4.4, samples: 16 }, plan: { score: 4.1, samples: 9 } },
+  'qwen-coder': { code: { score: 3.7, samples: 7 }, check: { score: 3.3, samples: 4 } },
 }
 
 export type RoutingPreset = 'Best' | 'Balanced' | 'Cheap'
