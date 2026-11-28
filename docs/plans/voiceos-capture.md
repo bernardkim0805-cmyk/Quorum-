@@ -79,7 +79,9 @@ Rules:
 - Approving anything that costs money (for example switching to `api-key` mode) still requires an explicit on-screen or spoken confirmation; a gesture alone is not enough.
 - Only the gesture label, confidence, and timestamp reach this package: no frames, images, or landmarks.
 
-The event format is proposed as `GestureEvent` in [`src/proposals/capture.ts`](../../src/proposals/capture.ts), to agree with the camera owner. The existing `CameraFrame` contract has no gesture field.
+Explanatory gestures ("make it this big") arrive as text-described `GestureSegment`s and are added to the context brief, marked as a guess; we ask the user when confidence is low. Full requirements for the camera owner: [camera gestures README](camera-gestures-README.md).
+
+The event formats are proposed as `GestureEvent` and `GestureSegment` in [`src/proposals/capture.ts`](../../src/proposals/capture.ts), to agree with the camera owner. The existing `CameraFrame` contract has no gesture field.
 
 ## Decisions
 

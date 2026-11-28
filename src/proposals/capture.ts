@@ -108,9 +108,31 @@ export interface GestureEvent {
   occurredAt: string
 }
 
+/** A few seconds of explanatory hand motion, described in text; no frames by default. */
+export interface GestureSegment {
+  segmentId: string
+  startedAt: string
+  endedAt: string
+  /** Monotonic duration. */
+  durationMs: number
+  hands: 'left' | 'right' | 'both'
+  /** Plain text, about 200 characters at most. */
+  description: string
+  motion?: {
+    path: 'apart' | 'together' | 'circle' | 'line' | 'point' | 'other'
+    approxSizeCm?: number
+    direction?: string
+  }
+  confidence: number
+  framesAvailable: boolean
+}
+
 export interface GestureInput {
   /** Returns an unsubscribe function. */
   onGesture(listener: (event: GestureEvent) => void): () => void
+  onSegment(listener: (segment: GestureSegment) => void): () => void
+  /** Only called with user permission; returns at most 2 still frames. */
+  requestFrames(segmentId: string, signal: AbortSignal): Promise<Array<{ mimeType: string; data: Uint8Array }>>
 }
 
 /**
