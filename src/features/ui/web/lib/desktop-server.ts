@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import OpenAI from 'openai'
 import { GoogleGenAI } from '@google/genai'
 import Anthropic from '@anthropic-ai/sdk'
-import { withCameraPreviewBudget } from './camera-preview-budget'
+import { withCameraPreviewBudget } from './camera-preview-budget.mjs'
 import { prepareTask, executeTask, toOrchestrationPlan, WEIGHT_PRESETS, createDispatchAdapter } from '../../../../../engine/dist/index.js'
 import type { PreparedTask, ConnectedAgent, EngineEvent } from '../../../../../engine/dist/index.js'
 
@@ -133,3 +133,4 @@ export function executeRun(id: string) {
     cancel() { run.abort.abort() },
   })
 }
+

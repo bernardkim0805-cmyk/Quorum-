@@ -5,6 +5,7 @@ import { createOutputGate, toVoiceOSResult } from './output.mjs'
 const $ = id => document.getElementById(id)
 const asset = path => new URL(path, document.baseURI).href
 const config = await fetch(asset('config')).then(r => r.json())
+if (window.parent && window.parent !== window) document.body.dataset.embedded = 'true'
 $('allowance').textContent = '5 minutes · 60 calls · $0.50/session · $' + config.limits.totalUsd + ' cumulative camera allowance.'
 const camera = createBrowserCamera($('preview')), outputGate = createOutputGate()
 let enabled = false, session = null, busy = false, starting = false, asking = false, generation = 0, history = '', uploaded = null, pendingQuestion = null, recognizer = null, lastVideoTime = -1, gesturesReady = false, cancellation = Promise.resolve(), lastState = ''
@@ -12,7 +13,7 @@ const artifactEvents = new Set()
 function status(text) { $('status').textContent = text }
 function event(name, detail) {
   window.dispatchEvent(new CustomEvent(name, { detail }))
-  if (window.parent && window.parent !== window && ['quorum:camera-state','quorum:artifact-request','quorum:caption','quorum:output-cleared'].includes(name)) window.parent.postMessage({type:'quorum-camera',name,detail},window.location.origin)
+  if (window.parent && window.parent !== window && ['quorum:camera-state','quorum:artifact-request','quorum:caption','quorum:output-cleared','quorum:user-question'].includes(name)) window.parent.postMessage({type:'quorum-camera',name,detail},window.location.origin)
 }
 async function post(path, data) {
   const res = await fetch(asset(path.slice(1)), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Quorum-Token': config.csrf }, body: JSON.stringify(data) })
@@ -140,6 +141,7 @@ $('observe').onclick = async () => {
     await stopAll('new_observation'); await ensureSession('observation')
     uploaded = null; $('still').removeAttribute('src'); $('still').hidden = true
     if (!observation.start()) throw Error('Previous analysis is still finishing. Try again shortly.')
+    $('setup').open = false
     status('Observing. First useful update follows the initial capture window and processing.')
   } catch (e) { await stopAll('start_failed'); report(e) }
   finally { starting = false; syncButtons() }
@@ -170,6 +172,7 @@ $('ask').onclick = async () => {
   try {
     await ensureSession(state.running || state.paused ? 'observation' : 'single')
     const q = await post('/question', {id:session, text, source:'ui'}); pendingQuestion = q.questionId
+    event('quorum:user-question',{text,timestamp:new Date().toISOString()})
     $('question').value = ''; $('questionStatus').textContent = 'Question queued: ' + text
     if (!state.running) await analyze(true)
   } catch (e) { report(e) }
@@ -213,4 +216,9 @@ setInterval(() => {
 setInterval(() => { if (observation.state().paused) syncButtons() },1000)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)void stopCamera()})
 window.addEventListener('pagehide',()=>{void stopCamera()})
+window.addEventListener('message',e=>{
+  if (e.origin !== window.location.origin || e.source !== window.parent || e.data?.type !== 'quorum-camera-command') return
+  if (e.data.action === 'ask' && typeof e.data.text === 'string' && e.data.text.length <= 1000) { $('question').value = e.data.text; void $('ask').onclick() }
+  if (e.data.action === 'speak') { $('speak').checked = e.data.enabled === true; $('speak').onchange() }
+})
 

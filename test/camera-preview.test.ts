@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { withCameraPreviewBudget } from '../src/features/ui/web/lib/camera-preview-budget.ts'
+import { withCameraPreviewBudget } from '../src/features/ui/web/lib/camera-preview-budget.mjs'
 
 test('preview workspace reserves unknown failures and stops at its separate allowance',async()=>{
   const dir=mkdtempSync(join(tmpdir(),'quorum-preview-'));let calls=0
@@ -22,3 +22,4 @@ test('preview pricing settles reported tokens and rejects unsupported models and
   await assert.rejects(withCameraPreviewBudget(dir,'gpt-6.1-terra','system','x'.repeat(50001),run),/allowance/)
   assert.equal(calls,1)
 })
+
