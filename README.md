@@ -4,6 +4,8 @@
 
 # Quorum
 
+**Presentation build (0.1.3):** opens a demo with all four agent chats and a visible divided workflow. Press **Run demo**. Sample replies and completion are labeled simulated. Install the included Quorum folder in VoiceOS to send spoken instructions into this UI. See [demo instructions](desktop/DEMO.md) and [VoiceOS setup](integrations/voiceos/README.md).
+
 **Desktop beta:** [download the Apple Silicon Mac installer](https://github.com/bernardkim0805-cmyk/Quorum-/releases/tag/desktop-v0.1.1-beta). A self-contained app can also be built with `npm run desktop:setup` and `npm run desktop:package`. It supports real typed API/local-model workspace runs, plan approval, progress, and Markdown output. See [install/build instructions](desktop/README.md) and the [desktop function walkthrough](desktop/WALKTHROUGH.md). VoiceOS, camera UI, assessed Learning mode, full document editing/export, and live ML activation are not enabled in this beta.
 
 

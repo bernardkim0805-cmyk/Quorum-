@@ -273,7 +273,7 @@ export default function ConnectPanel({
                 )}
 
                 {IS_DESKTOP && mode === 'api-key' && <label className="mt-3 flex gap-2 text-xs"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I authorize API usage when I launch a request, including planning. The key stays in private local settings.</label>}
-                {IS_DESKTOP && <p className="mt-2 text-xs text-dim">Desktop beta supports API and local-model runs. CLI tools can be detected; CLI execution and VoiceOS setup are pending.</p>}
+                {IS_DESKTOP && <p className="mt-2 text-xs text-dim">Desktop beta supports API and local-model runs. Connect VoiceOS using Help → Connect VoiceOS. CLI execution remains pending.</p>}
                 {error && (
                   <p id={`${keyId}-err`} role="alert" className="mt-2 text-[13px] font-medium text-error">
                     {error}

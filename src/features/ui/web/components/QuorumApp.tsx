@@ -22,6 +22,8 @@ import { applyDetection, scanThisComputer, type DetectionSummary } from '@/lib/d
 import SettingsDialog from './SettingsDialog'
 import { useSettings } from '@/lib/settings'
 import { IS_DESKTOP, startDesktopRun, loadDesktopConnections, connectDesktop } from '@/lib/desktop-client'
+import { findVoiceProject, makeVoiceRequest, type VoiceCommand, type VoiceResult } from '@/lib/voiceos'
+import DemoWorkspace from './DemoWorkspace'
 
 // WebGL only runs in the browser.
 const Galaxy = dynamic(() => import('./Galaxy'), {
@@ -79,7 +81,7 @@ function summarise(p: Project): ProjectSummary {
   const items = p.plan?.workItems ?? []
   const done = items.filter((w) => w.status === 'done').length
   const colours = [...new Set(items.map((w) => w.assignedAgentId))].map((id) => colourFor(id)[1])
-  if (IS_DESKTOP && p.id === 'desktop-workspace') return { id: p.id, title: p.title, status: 'Ready to start', tone: 'planning' as const, agentColours: [], updatedAt: p.request.createdAt, example: false }
+  if (IS_DESKTOP && !p.request.text) return { id: p.id, title: p.title, status: 'Ready to start', tone: 'planning' as const, agentColours: [], updatedAt: p.request.createdAt, example: false }
   let status = 'Splitting the work…'
   let tone: ProjectSummary['tone'] = 'planning'
   if (p.approval === 'pending' && p.plan) {
@@ -122,6 +124,11 @@ export default function QuorumApp() {
   const [outputs, setOutputs] = useState<Record<string, string>>({})
   const [showResult, setShowResult] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const voiceNames = useRef(new Map<string, string>())
+  const voiceHandler = useRef<((command: VoiceCommand) => Promise<VoiceResult>) | null>(null)
+  const [demoOpen, setDemoOpen] = useState(IS_DESKTOP)
+  const demoVoice = useRef<((command: VoiceCommand) => Promise<VoiceResult>) | null>(null)
+  const bindDemoVoice = useCallback((handler: (command: VoiceCommand) => Promise<VoiceResult>) => { demoVoice.current = handler }, [])
 
   const update = useCallback((id: string, patch: Partial<Project>) => {
     setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p)))
@@ -136,7 +143,7 @@ export default function QuorumApp() {
         setProjects((ps) =>
           ps.some((p) => p.id === r.id)
             ? ps
-            : [{ id: r.id, title: titleFor(r, 'New project'), request: r, plan: null, guard: NO_GUARDRAILS, steps: {}, hostStatus: {}, approval: 'pending', planningTokens: PLANNING_TOKENS_ESTIMATE, headmaster: defaultHeadmaster.current, example: false }, ...ps],
+            : [{ id: r.id, title: voiceNames.current.get(r.id) ?? titleFor(r, 'New project'), request: r, plan: null, guard: NO_GUARDRAILS, steps: {}, hostStatus: {}, approval: 'pending', planningTokens: PLANNING_TOKENS_ESTIMATE, headmaster: defaultHeadmaster.current, example: false }, ...ps],
         )
         setActiveId(r.id)
         setError(null)
@@ -252,6 +259,48 @@ export default function QuorumApp() {
     runs.current.get(activeId)?.cancel()
     update(activeId, { approval: 'cancelled' })
   }, [activeId, update])
+
+  voiceHandler.current = async (command) => {
+    if (demoOpen && demoVoice.current) return demoVoice.current(command)
+    if (command.action === 'quorum_list_projects') return { status: 'connected', message: 'Projects currently open in Quorum.', projects: projects.slice(0,40).map((p) => ({ project_id: p.id, name: p.title, status: summarise(p).status })) }
+    const target = findVoiceProject(projects, command.args, activeId)
+    if (command.action === 'quorum_open_project') {
+      if (target) { setActiveId(target.id); setConnectOpen(false); setShowResult(false); return { status: 'opened', project_id: target.id, message: 'Opened ' + target.title } }
+      if (!command.args.create) throw new Error('That project is not open in Quorum. Ask to create a new project, or list the open projects.')
+      const title = command.args.project_name?.trim()
+      if (!title) throw new Error('Give the new project a name.')
+      const blank: Project = { ...INITIAL[0], id: command.id, title, request: { ...INITIAL[0].request, id: command.id, text: '', source: 'voice', createdAt: new Date().toISOString() }, plan: { requestId: command.id, rationale: 'Send instructions to start planning.', workItems: [] }, guard: NO_GUARDRAILS, hostStatus: {}, steps: {}, approval: 'approved', headmaster: 'quorum', example: false }
+      setProjects((ps) => [blank, ...ps]); setActiveId(blank.id); setConnectOpen(false); setShowResult(false)
+      return { status: 'opened', project_id: blank.id, message: 'Created ' + title + '. Send instructions to Quorum next.' }
+    }
+    if (command.action === 'quorum_submit_task') {
+      if (target?.request.text && target.approval !== 'cancelled' && !outputs[target.id]) throw new Error('That project has unfinished work. Approve or cancel its current plan first.')
+      const request = makeVoiceRequest(command, target, target ? outputs[target.id] : undefined, { preference: settings.defaultPreference, maxParallelAgents: settings.defaultMaxAgents })
+      const title = command.args.project_name?.trim() || (target?.id === 'desktop-workspace' ? undefined : target?.title)
+      if (title) voiceNames.current.set(request.id, title)
+      if (target && target.id !== 'desktop-workspace') setProjects((ps) => ps.filter((p) => p.id !== target.id))
+      setConnectOpen(false); setShowResult(false)
+      const run = startDesktopRun(request, view, (data) => update(request.id, { steps: data.steps, planningTokens: data.planningTokens }), (text) => { setOutputs((o) => ({ ...o, [request.id]: text })); setShowResult(true) })
+      runs.current.set(request.id, run)
+      return { status: 'planning', task_id: request.id, project_name: title, message: 'Instructions received. Review the plan in Quorum; execution has not been approved.' }
+    }
+    if (!target) throw new Error('That Quorum project was not found. List the open projects first.')
+    if (command.action === 'quorum_cancel_task') {
+      if (outputs[target.id]) return { status: 'completed', task_id: target.id, message: 'This task already finished.' }
+      runs.current.get(target.id)?.cancel(); update(target.id, { approval: 'cancelled' })
+      return { status: 'cancelled', task_id: target.id, message: 'Cancellation requested in Quorum.' }
+    }
+    if (command.action === 'quorum_task_status') {
+      const status = outputs[target.id] ? 'completed' : target.approval === 'cancelled' ? 'cancelled' : !target.request.text ? 'idle' : !target.plan ? 'planning' : !target.plan.workItems.length ? 'failed' : target.approval === 'pending' ? 'awaiting_approval' : 'running'
+      return { status, task_id: target.id, project_name: target.title, message: status === 'awaiting_approval' ? 'Review and approve the plan in Quorum.' : target.title + ': ' + status }
+    }
+    throw new Error('Unsupported Quorum voice command.')
+  }
+
+  useEffect(() => {
+    if (!IS_DESKTOP || !window.quorumVoice) return
+    return window.quorumVoice.onCommand((command) => voiceHandler.current ? voiceHandler.current(command) : Promise.reject(new Error('Quorum is loading. Try again.')))
+  }, [])
 
   useEffect(() => {
     defaultHeadmaster.current = settings.defaultHeadmaster
@@ -426,10 +475,13 @@ export default function QuorumApp() {
 
   const projectStatus = IS_DESKTOP && activeId === 'desktop-workspace' ? 'Ready' : active.approval === 'cancelled' ? 'Cancelled' : !plan ? 'Planning' : complete ? 'Done' : `${progressOf(items)}%`
 
+  if (demoOpen) return <DemoWorkspace onLive={() => setDemoOpen(false)} bindVoice={bindDemoVoice} />
+
   return (
     <MotionConfig reducedMotion={settings.reduceMotion ? 'always' : 'user'}>
       <main>
-        {IS_DESKTOP && <div className="fixed top-3 left-1/2 z-20 -translate-x-1/2 rounded-full border border-line bg-surface/90 px-4 py-2 text-xs text-dim">Desktop beta · Real API / local-model runs · VoiceOS & learning mode pending {activeId !== 'desktop-workspace' && !complete && active.approval !== 'cancelled' && <button className="ml-2 text-error" onClick={cancelPlan}>Stop run</button>} {outputs[activeId] && <button className="ml-2 text-acc" onClick={() => setShowResult(true)}>View result</button>}</div>}
+        {IS_DESKTOP && <button onClick={() => setDemoOpen(true)} className="fixed bottom-3 left-3 z-50 rounded-full border border-line bg-surface px-3 py-2 text-xs text-ink">Open presentation demo</button>}
+        {IS_DESKTOP && <div className="fixed top-3 left-1/2 z-20 -translate-x-1/2 rounded-full border border-line bg-surface/90 px-4 py-2 text-xs text-dim">Desktop beta · VoiceOS project bridge · API / local-model runs {activeId !== 'desktop-workspace' && !complete && active.approval !== 'cancelled' && <button className="ml-2 text-error" onClick={cancelPlan}>Stop run</button>} {outputs[activeId] && <button className="ml-2 text-acc" onClick={() => setShowResult(true)}>View result</button>}</div>}
         {IS_DESKTOP && showResult && outputs[activeId] && <aside role="dialog" aria-label="Your result" className="fixed inset-8 z-50 flex flex-col rounded-2xl border border-line bg-surface p-6 shadow-card"><header className="flex justify-between"><h2 className="text-xl font-semibold">Your result</h2><button onClick={() => setShowResult(false)}>Close</button></header><pre className="my-5 flex-1 overflow-auto whitespace-pre-wrap text-sm">{outputs[activeId]}</pre><button className="rounded-xl bg-acc p-3 text-surface" onClick={() => { const url = URL.createObjectURL(new Blob([outputs[activeId]], { type: 'text/markdown' })); const a = document.createElement('a'); a.href = url; a.download = 'quorum-result.md'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) }}>Save Markdown</button></aside>}
 
         <Sidebar

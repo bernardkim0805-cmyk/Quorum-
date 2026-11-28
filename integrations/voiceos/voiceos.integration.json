@@ -1,0 +1,255 @@
+{
+  "schemaVersion": 1,
+  "id": "com.quorum.voiceos",
+  "version": "0.1.2",
+  "name": "Quorum",
+  "summary": "Open Quorum projects and send instructions to your connected AI agents by voice.",
+  "description": "Talk to VoiceOS and explicitly name Quorum. Projects, instructions, planning status, and cancellation connect to the Quorum desktop app. Review and approve execution in Quorum. No API keys or transcript-wide access required.",
+  "publisher": {
+    "id": "quorum",
+    "name": "Quorum team"
+  },
+  "supportedPlatforms": [
+    "darwin"
+  ],
+  "runtime": {
+    "kind": "local-mcp",
+    "command": "bun",
+    "args": [
+      "server.cjs"
+    ]
+  },
+  "permissions": [],
+  "asr": {
+    "vocabulary": [
+      "Quorum"
+    ]
+  },
+  "tools": [
+    {
+      "name": "quorum_open_project",
+      "title": "Open a Quorum project",
+      "description": "Open Quorum or a named Quorum project. Use only when the user explicitly asks to open Quorum or a project in Quorum. Set create true only when they ask to create a new project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_name": {
+            "type": "string",
+            "description": "Exact Quorum project name, or omit to show the current project."
+          },
+          "create": {
+            "type": "boolean",
+            "description": "Create a new named project if requested."
+          }
+        }
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Open Quorum project",
+          "children": [
+            {
+              "type": "text",
+              "text": "Instructions go to Quorum. Planning may use your connected model; execution still requires approval in Quorum."
+            },
+            {
+              "type": "textField",
+              "bind": "{{project_name}}",
+              "label": "Project"
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Continue",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "quorum_submit_task",
+      "title": "Send instructions to Quorum",
+      "description": "Send the user\u2019s instructions to Quorum and begin planning. Use only when the user explicitly names Quorum as the destination. Include the whole requested task, not just a summary. Quorum shows a plan for approval; this does not approve execution. A named missing project is created. Never send API keys or invent screen/file context.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "instruction": {
+            "type": "string",
+            "description": "Full task in the user\u2019s words."
+          },
+          "project_name": {
+            "type": "string",
+            "description": "Quorum project name, or omit for current project."
+          },
+          "selected_text": {
+            "type": "string",
+            "description": "Only selection explicitly included by the user; agent-supplied context, not verified capture."
+          },
+          "quality_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Quality weight; 90 percent efficient means quality_percent 10."
+          }
+        },
+        "required": [
+          "instruction"
+        ]
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Send to Quorum",
+          "children": [
+            {
+              "type": "text",
+              "text": "Instructions go to Quorum. Planning may use your connected model; execution still requires approval in Quorum."
+            },
+            {
+              "type": "textField",
+              "bind": "{{project_name}}",
+              "label": "Project"
+            },
+            {
+              "type": "textField",
+              "bind": "{{instruction}}",
+              "label": "Instructions",
+              "multiline": true
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Continue",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "quorum_list_projects",
+      "title": "List Quorum projects",
+      "description": "List current Quorum project names and IDs. Use when the user asks which projects are open in Quorum. Returns names and status, not files or API keys.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "quorum_task_status",
+      "title": "Check Quorum status",
+      "description": "Check planning, approval, execution, or completion status for a Quorum task. Use when the user asks whether Quorum is done. Does not return private output text.",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_name": {
+            "type": "string",
+            "description": "Exact Quorum project name; omit for current."
+          },
+          "task_id": {
+            "type": "string",
+            "description": "A Quorum task/project ID returned by these tools."
+          }
+        }
+      }
+    },
+    {
+      "name": "quorum_cancel_task",
+      "title": "Stop a Quorum task",
+      "description": "Cancel the selected Quorum task. Use only when the user asks to stop or cancel work in Quorum. Does not stop unrelated agents or apps.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_name": {
+            "type": "string",
+            "description": "Exact Quorum project name; omit for current."
+          },
+          "task_id": {
+            "type": "string",
+            "description": "Quorum task/project ID."
+          }
+        }
+      },
+      "confirmation": {
+        "schemaVersion": 1,
+        "root": {
+          "type": "card",
+          "title": "Stop Quorum task",
+          "children": [
+            {
+              "type": "text",
+              "text": "Instructions go to Quorum. Planning may use your connected model; execution still requires approval in Quorum."
+            },
+            {
+              "type": "textField",
+              "bind": "{{project_name}}",
+              "label": "Project"
+            }
+          ],
+          "footer": [
+            {
+              "type": "actions",
+              "items": [
+                {
+                  "label": "Cancel",
+                  "role": "cancel"
+                },
+                {
+                  "label": "Continue",
+                  "role": "confirm",
+                  "color": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "intents": [
+    {
+      "name": "quorum_home",
+      "tool": "quorum_open_project",
+      "description": "Open Quorum without sending a task.",
+      "utterances": {
+        "en": [
+          "Open Quorum",
+          "Show Quorum",
+          "Launch Quorum"
+        ]
+      },
+      "response": {
+        "en": "Opening Quorum."
+      }
+    }
+  ]
+}

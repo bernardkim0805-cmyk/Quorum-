@@ -5,8 +5,12 @@ directories:
   output: release
 files:
   - main.cjs
+  - preload.cjs
+  - voice-bridge.cjs
   - package.json
 extraResources:
+  - from: desktop/.stage/voiceos-integration
+    to: voiceos-integration
   - from: desktop/.stage/server
     to: server
 asar: true
