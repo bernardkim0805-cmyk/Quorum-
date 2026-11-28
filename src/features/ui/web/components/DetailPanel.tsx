@@ -7,7 +7,7 @@ import { formatTokens, progressOf, timeAgo, type AgentBody } from '@/lib/galaxy'
 import { decisionFor, type GuardDecision, type Guardrails, type SessionPolicy } from '@/lib/justin'
 import { HOST_STATUS_LABEL, HOST_STATUS_NOTE, type HostItemStatus } from '@/lib/host'
 import LockIcon from './LockIcon'
-import { HUB_NAME } from '@/lib/mock'
+import { headmasterOptions, type Headmaster } from '@/lib/headmaster'
 import { ACCESS_LONG, STEP_TYPES, formatUsd, qualityBar, weightsLabel, type QualityCell, type RoutingPreset, type StepMeta, type StepType } from '@/lib/bernard'
 
 type Detail =
@@ -267,6 +267,8 @@ function Body({
   isSample,
   guard,
   hostStatus,
+  headmaster,
+  onChangeHeadmaster,
   onAnswer,
   routing,
   connectionProblem,
@@ -277,6 +279,8 @@ function Body({
   isSample: boolean
   guard: Guardrails
   hostStatus: Record<string, HostItemStatus>
+  headmaster: Headmaster
+  onChangeHeadmaster: (id: string) => void
   onAnswer: (itemId: string, optionId: string) => void
   routing: Routing
   connectionProblem?: string
@@ -295,7 +299,7 @@ function Body({
       <>
         <h2 ref={heading} tabIndex={-1} className="mt-1 text-[28px] font-semibold leading-tight tracking-[-0.02em] outline-none">{d.title}</h2>
         <div className="text-sm font-medium text-acc">
-          {d.plan ? `${d.agentCount} agent${d.agentCount === 1 ? '' : 's'}, coordinated by ${HUB_NAME}` : 'Planning…'}
+          {d.plan ? `${d.agentCount} agent${d.agentCount === 1 ? '' : 's'} · headmaster ${headmaster.name}` : 'Planning…'}
         </div>
         {d.request && (
           <div className="my-4 rounded-2xl border border-line bg-ground/60 p-3.5 text-sm leading-relaxed">
@@ -303,6 +307,26 @@ function Body({
           </div>
         )}
         {d.plan && <p className="text-sm leading-relaxed text-dim">{d.plan.rationale}</p>}
+        <div className="mt-4 rounded-2xl border border-line bg-ground/60 p-3.5">
+          <label htmlFor="headmaster" className="text-[13px] font-semibold text-ink">
+            Headmaster
+          </label>
+          <p className="mt-0.5 text-[12px] text-dim">Talks with you, relays plans and questions, and reports results. Quorum does the orchestration.</p>
+          <select
+            id="headmaster"
+            value={headmaster.id}
+            onChange={(e) => onChangeHeadmaster(e.target.value)}
+            className="mt-2 min-h-10 w-full cursor-pointer rounded-xl border border-line bg-surface px-3 text-sm text-ink outline-none focus-visible:border-acc"
+          >
+            {headmasterOptions().map((o) => (
+              <option key={o.id} value={o.id} disabled={!o.available} className="bg-surface">
+                {o.name}
+                {o.id === 'voiceos' ? ' (default)' : ''}
+                {!o.available ? ' · can’t connect' : ''}
+              </option>
+            ))}
+          </select>
+        </div>
         <Progress value={progressOf(items)} />
         <Row label="Agents" value={String(d.agentCount)} />
         <Row label="Parts done" value={`${items.filter((w) => w.status === 'done').length} of ${items.length}`} />
@@ -389,6 +413,8 @@ export default function DetailPanel({
   isSample,
   guard,
   hostStatus,
+  headmaster,
+  onChangeHeadmaster,
   onAnswer,
   routing,
   connectionProblem,
@@ -399,6 +425,8 @@ export default function DetailPanel({
   isSample: boolean
   guard: Guardrails
   hostStatus: Record<string, HostItemStatus>
+  headmaster: Headmaster
+  onChangeHeadmaster: (id: string) => void
   onAnswer: (itemId: string, optionId: string) => void
   connectionProblem?: string
   onReconnect: (agentId: string) => void
@@ -419,7 +447,7 @@ export default function DetailPanel({
             max-sm:inset-x-2.5 max-sm:bottom-2.5 max-sm:max-h-[55%]
             sm:right-5 sm:top-5 sm:max-h-[calc(100%-40px)] sm:w-[360px]"
         >
-          <Body d={detail} onBack={onBack} isSample={isSample} guard={guard} hostStatus={hostStatus} onAnswer={onAnswer} routing={routing} connectionProblem={connectionProblem} onReconnect={onReconnect} />
+          <Body d={detail} onBack={onBack} isSample={isSample} guard={guard} hostStatus={hostStatus} headmaster={headmaster} onChangeHeadmaster={onChangeHeadmaster} onAnswer={onAnswer} routing={routing} connectionProblem={connectionProblem} onReconnect={onReconnect} />
         </motion.aside>
       )}
     </AnimatePresence>

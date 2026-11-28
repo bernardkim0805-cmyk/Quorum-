@@ -20,6 +20,8 @@ export interface Settings {
   defaultMaxAgents: number
   /** Show a note when a project finishes while you're looking at another one. */
   notifyWhenDone: boolean
+  /** Headmaster for new projects (agent id, or 'voiceos'). */
+  defaultHeadmaster: string
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultPreference: 'balanced',
   defaultMaxAgents: 4,
   notifyWhenDone: true,
+  defaultHeadmaster: 'voiceos',
 }
 
 const KEY = 'quorum.settings.v1'

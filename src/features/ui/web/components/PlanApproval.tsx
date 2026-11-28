@@ -51,6 +51,7 @@ export default function PlanApproval({
   preset,
   files,
   planningTokens,
+  headmasterName,
   onApprove,
   onCancel,
   onReconnect,
@@ -63,6 +64,8 @@ export default function PlanApproval({
   preset: RoutingPreset
   files: ProjectFile[]
   planningTokens: number
+  /** Who relays this plan to the user (main README section 1). */
+  headmasterName: string
   onApprove: (output: ApprovedOutput) => void
   onCancel: () => void
   onReconnect: (agentId: string) => void
@@ -124,7 +127,7 @@ export default function PlanApproval({
               <h2 ref={heading} tabIndex={-1} className="text-[28px] font-semibold leading-tight tracking-[-0.02em] outline-none">
                 Approve the plan
               </h2>
-              <p className="mt-1 text-sm text-dim">Nothing runs until you approve.</p>
+              <p className="mt-1 text-sm text-dim">Nothing runs until you approve. Relayed by {headmasterName}.</p>
             </div>
             <button
               type="button"

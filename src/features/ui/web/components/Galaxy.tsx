@@ -9,7 +9,7 @@ import LockIcon from './LockIcon'
 import { PROJECT_ID, type AgentBody, type MarbleTexture, type OrbState } from '@/lib/galaxy'
 import { bubblePositions, swirlGeometry } from '@/lib/marble'
 import { LOGO_FILES, initialsFor, logoKeyFor } from '@/lib/logos'
-import { HUB_NAME } from '@/lib/mock'
+import type { Headmaster } from '@/lib/headmaster'
 
 type Registry = Map<string, { obj: THREE.Object3D; r: number }>
 
@@ -24,12 +24,13 @@ interface GalaxyProps {
   leftInset?: number
   /** Night studio backdrop and light orbit lines. */
   dark?: boolean
+  /** The project's headmaster, shown as the centre marble. */
+  hub: Headmaster
 }
 
 const HOME = new THREE.Vector3(0, 23, 43)
 const PROJECT_RADIUS = 3
 const HUB_GLASS = '#CFE3F2' // clear, faintly blue glass: the hub holds every colour, so it owns none
-const HUB_DOT = '#6B8FB0'
 const INK = '#0E1526'
 const WHITE = new THREE.Color('#ffffff')
 
@@ -301,7 +302,21 @@ const clickGuard = (fn: () => void) => (e: ThreeEvent<MouseEvent>) => {
   fn()
 }
 
-function Project({ registry, onFocus, slow, complete, reduceMotion }: { registry: MutableRefObject<Registry>; onFocus: (id: string) => void; slow: number; complete: boolean; reduceMotion: boolean }) {
+function Project({
+  registry,
+  onFocus,
+  slow,
+  complete,
+  reduceMotion,
+  hub,
+}: {
+  registry: MutableRefObject<Registry>
+  onFocus: (id: string) => void
+  slow: number
+  complete: boolean
+  reduceMotion: boolean
+  hub: Headmaster
+}) {
   const body = useRef<THREE.Mesh | null>(null)
   const group = useRef<THREE.Group>(null)
   const flareT = useRef(-1) // seconds since the project finished; <0 means no flare running
@@ -331,14 +346,15 @@ function Project({ registry, onFocus, slow, complete, reduceMotion }: { registry
     <group ref={group}>
       <Marble
         radius={PROJECT_RADIUS}
-        glass={HUB_GLASS}
+        glass={hub.isVoiceOS ? HUB_GLASS : hub.colour}
         style="rainbow"
-        seed="voiceos"
+        seed={hub.id}
         state={complete ? 'done' : 'working'}
         slow={slow}
         onClick={clickGuard(() => onFocus(PROJECT_ID))}
         bodyRef={body}
         flare={flare}
+        logo={hub.logo ?? undefined}
       />
     </group>
   )
@@ -546,7 +562,7 @@ function LabelSync({ registry, labels, focusedId }: { registry: MutableRefObject
   return null
 }
 
-export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, projectStatus, complete, leftInset = 0, dark = false }: GalaxyProps) {
+export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, projectStatus, complete, leftInset = 0, dark = false, hub }: GalaxyProps) {
   const registry = useRef<Registry>(new Map())
   const labels = useRef(new Map<string, HTMLButtonElement>())
   const slow = reduceMotion ? 0.2 : 1
@@ -555,8 +571,8 @@ export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, proje
     else labels.current.delete(id)
   }
   const items = [
-    { id: PROJECT_ID, name: HUB_NAME, sub: projectStatus, colour: HUB_DOT },
-    ...agents.map((a) => ({ id: a.id, name: a.name, sub: a.status, colour: a.c2 })),
+    { id: PROJECT_ID, name: hub.name, role: 'headmaster', sub: projectStatus, colour: hub.colour },
+    ...agents.map((a) => ({ id: a.id, name: a.name, role: '', sub: a.status, colour: a.c2 })),
   ]
 
   return (
@@ -566,7 +582,7 @@ export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, proje
         dpr={[1.5, 2]}
         camera={{ fov: 45, near: 0.1, far: 2000, position: HOME.toArray() }}
         gl={{ antialias: true, toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1 }}
-        aria-label={`Agent marbles: the centre marble is ${HUB_NAME}, each orbiting marble is an AI agent`}
+        aria-label={`Agent marbles: the centre marble is the headmaster, ${hub.name}; each orbiting marble is an AI agent`}
       >
         <StudioSweep dark={dark} />
         <Environment files="/hdri/studio_small_03_1k.hdr" background={false}>
@@ -574,7 +590,7 @@ export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, proje
           <Lightformer form="rect" intensity={3} position={[-6, 9, 8]} rotation={[-Math.PI / 4, -0.5, 0]} scale={[7, 5, 1]} />
           <Lightformer form="rect" intensity={1.6} position={[8, 5, 6]} rotation={[0, Math.PI / 3, 0]} scale={[4, 6, 1]} />
         </Environment>
-        <Project registry={registry} onFocus={onFocus} slow={slow} complete={complete} reduceMotion={reduceMotion} />
+        <Project registry={registry} onFocus={onFocus} slow={slow} complete={complete} reduceMotion={reduceMotion} hub={hub} />
         {agents.map((a) => (
           <Agent key={a.id} a={a} focused={focusedId === a.id} registry={registry} onFocus={onFocus} slow={slow} dark={dark} />
         ))}
@@ -589,12 +605,13 @@ export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, proje
             ref={labelRef(l.id)}
             type="button"
             onClick={() => onFocus(l.id)}
-            aria-label={`${l.name}, ${l.sub}. Open details`}
+            aria-label={`${l.name}${l.role ? `, ${l.role}` : ''}, ${l.sub}. Open details`}
             style={{ display: 'none' }}
             className="pointer-events-auto absolute left-0 top-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface/90 py-1 pl-2 pr-2.5 text-[13px] font-medium text-ink shadow-[0_1px_2px_rgba(14,21,38,.06),0_4px_12px_-4px_rgba(14,21,38,.12)] transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
           >
             <i className="size-2 rounded-full" style={{ background: l.colour }} aria-hidden="true" />
             <b className="font-semibold">{l.name}</b>
+            {l.role && <span className="text-dim">{l.role}</span>}
             <StatusChip status={l.sub} />
           </button>
         ))}

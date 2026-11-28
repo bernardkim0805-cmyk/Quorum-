@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react'
 import type { Preference } from '../../../../types'
 import { ACCOUNT, type Settings, type ThemeChoice } from '@/lib/settings'
 import { presetFor, tradeoffFor, weightsLabel } from '@/lib/bernard'
+import { headmasterOptions } from '@/lib/headmaster'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -153,6 +154,25 @@ export default function SettingsDialog({
               </Section>
 
               <Section title="New requests">
+                <div>
+                  <label htmlFor="default-headmaster" className="mb-1.5 block text-sm text-ink">
+                    Headmaster
+                  </label>
+                  <select
+                    id="default-headmaster"
+                    value={settings.defaultHeadmaster}
+                    onChange={(e) => onChange({ defaultHeadmaster: e.target.value })}
+                    className="min-h-10 w-full cursor-pointer rounded-xl border border-line bg-ground px-3 text-sm text-ink outline-none focus-visible:border-acc"
+                  >
+                    {headmasterOptions().map((o) => (
+                      <option key={o.id} value={o.id} className="bg-surface">
+                        {o.name}
+                        {o.id === 'voiceos' ? ' (default)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1.5 text-[12px] text-dim">Talks with you for new projects. You can change it per project.</p>
+                </div>
                 <div>
                   <div className="mb-1.5 text-sm text-ink">Routing preset</div>
                   <Segmented<Preference>

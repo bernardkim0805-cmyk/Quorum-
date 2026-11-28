@@ -16,6 +16,8 @@ import RequestBar from './RequestBar'
 import Sidebar, { type ProjectSummary } from './Sidebar'
 import ConnectPanel from './ConnectPanel'
 import PlanApproval, { type ApprovedOutput } from './PlanApproval'
+import WorkDivision from './WorkDivision'
+import { VOICEOS_ID, headmasterFor } from '@/lib/headmaster'
 import SettingsDialog from './SettingsDialog'
 import { useSettings } from '@/lib/settings'
 
@@ -52,6 +54,8 @@ interface Project {
   approval: 'pending' | 'approved' | 'cancelled'
   output?: ApprovedOutput
   planningTokens: number
+  /** Agent id of this project's headmaster, or 'voiceos' (the default). */
+  headmaster: string
   example: boolean
 }
 
@@ -64,6 +68,7 @@ const SEEDED: Project[] = SAMPLE_PROJECTS.map((p) => ({
   hostStatus: {},
   approval: 'approved' as const,
   planningTokens: 0,
+  headmaster: VOICEOS_ID,
   steps: p.steps,
   example: true,
 }))
@@ -96,6 +101,9 @@ export default function QuorumApp() {
   const [connectOpen, setConnectOpen] = useState(false)
   const [connectKey, setConnectKey] = useState<string | null>(null)
   const [approvalOpen, setApprovalOpen] = useState(true)
+  const [divisionOpen, setDivisionOpen] = useState(false)
+  // New projects start with the headmaster chosen in Settings (read through a ref inside the view).
+  const defaultHeadmaster = useRef(VOICEOS_ID)
   // Bumped whenever an AI is connected, so everything reading the registry re-renders.
   const [registryVersion, setRegistryVersion] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -121,7 +129,7 @@ export default function QuorumApp() {
         setProjects((ps) =>
           ps.some((p) => p.id === r.id)
             ? ps
-            : [{ id: r.id, title: titleFor(r, 'New project'), request: r, plan: null, guard: NO_GUARDRAILS, steps: {}, hostStatus: {}, approval: 'pending', planningTokens: PLANNING_TOKENS_ESTIMATE, example: false }, ...ps],
+            : [{ id: r.id, title: titleFor(r, 'New project'), request: r, plan: null, guard: NO_GUARDRAILS, steps: {}, hostStatus: {}, approval: 'pending', planningTokens: PLANNING_TOKENS_ESTIMATE, headmaster: defaultHeadmaster.current, example: false }, ...ps],
         )
         setActiveId(r.id)
         setError(null)
@@ -231,6 +239,12 @@ export default function QuorumApp() {
     runs.current.get(activeId)?.cancel()
     update(activeId, { approval: 'cancelled' })
   }, [activeId, update])
+
+  useEffect(() => {
+    defaultHeadmaster.current = settings.defaultHeadmaster
+  }, [settings.defaultHeadmaster])
+
+  const changeHeadmaster = useCallback((id: string) => update(activeId, { headmaster: id }), [activeId, update])
 
   const selectProject = useCallback((id: string) => {
     setActiveId(id)
@@ -352,8 +366,23 @@ export default function QuorumApp() {
     }, 0),
   }
 
+  const hub = useMemo(() => headmasterFor(active.headmaster), [active.headmaster, registryVersion]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Show the work division once, when the project on screen finishes.
+  const wasComplete = useRef<{ id: string; done: boolean } | null>(null)
+  useEffect(() => {
+    const prev = wasComplete.current
+    wasComplete.current = { id: active.id, done: complete }
+    if (prev && prev.id === active.id && !prev.done && complete) {
+      setFocusedId(null)
+      setDivisionOpen(true)
+    }
+  }, [active.id, complete])
+  useEffect(() => setDivisionOpen(false), [active.id])
+
   const pendingApproval = active.approval === 'pending' && !!plan
   const showApproval = pendingApproval && approvalOpen && !detail && !connectOpen
+  const showDivision = complete && divisionOpen && !detail && !connectOpen && !!plan
 
   const projectStatus = active.approval === 'cancelled' ? 'Cancelled' : !plan ? 'Planning' : complete ? 'Done' : `${progressOf(items)}%`
 
@@ -414,10 +443,11 @@ export default function QuorumApp() {
           complete={complete}
           leftInset={sidebarOpen ? 300 : 0}
           dark={dark}
+          hub={hub}
         />
 
         <AnimatePresence>
-          {!detail && !connectOpen && !showApproval && (
+          {!detail && !connectOpen && !showApproval && !showDivision && (
             <motion.button
               key="connect-btn"
               type="button"
@@ -467,6 +497,7 @@ export default function QuorumApp() {
             preset={routing.preset}
             files={files[activeId] ?? []}
             planningTokens={active.planningTokens}
+            headmasterName={hub.name}
             onApprove={approvePlan}
             onCancel={cancelPlan}
             onReconnect={openConnect}
@@ -474,9 +505,39 @@ export default function QuorumApp() {
           />
         )}
 
+        <AnimatePresence>
+          {complete && !showDivision && !detail && !connectOpen && (
+            <motion.button
+              key="division-btn"
+              type="button"
+              onClick={() => setDivisionOpen(true)}
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="liquid-glass fixed right-5 top-[72px] z-30 flex h-11 cursor-pointer items-center gap-2 rounded-full px-4 text-[14px] font-medium text-ink transition-transform hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
+            >
+              Work division
+            </motion.button>
+          )}
+        </AnimatePresence>
+
+        {plan && (
+          <WorkDivision
+            key={`division-${active.id}`}
+            open={showDivision}
+            title={active.title}
+            plan={plan}
+            steps={steps}
+            guard={guard}
+            headmaster={hub}
+            onClose={() => setDivisionOpen(false)}
+          />
+        )}
+
         <ConnectPanel open={connectOpen} initialKey={connectKey} onClose={() => setConnectOpen(false)} onConnect={connect} version={registryVersion} />
 
-        <DetailPanel detail={detail} onBack={() => setFocusedId(null)} isSample={isSample} guard={guard} hostStatus={active.hostStatus} onAnswer={answerQuiz} routing={routing} connectionProblem={detail?.kind === 'agent' ? CONNECTION_PROBLEMS.get(detail.agent.id) : undefined} onReconnect={openConnect} />
+        <DetailPanel detail={detail} onBack={() => setFocusedId(null)} isSample={isSample} guard={guard} hostStatus={active.hostStatus} headmaster={hub} onChangeHeadmaster={changeHeadmaster} onAnswer={answerQuiz} routing={routing} connectionProblem={detail?.kind === 'agent' ? CONNECTION_PROBLEMS.get(detail.agent.id) : undefined} onReconnect={openConnect} />
       </main>
     </MotionConfig>
   )

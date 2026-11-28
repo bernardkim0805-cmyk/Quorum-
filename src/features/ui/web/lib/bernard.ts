@@ -142,7 +142,7 @@ export function qualityBar(stepType: StepType, difficulty: number, preset: Routi
   return Math.max(1, Math.min(5, bar))
 }
 
-export const formatUsd = (n: number) => (n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`)
+export const formatUsd = (n: number) => (n === 0 ? '$0' : n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`)
 
 // ---------- connecting an AI (bernard/claude registration flow, simplified for the demo) ----------
 
