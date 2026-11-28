@@ -126,7 +126,7 @@ export default function QuorumApp() {
   const [notice, setNotice] = useState<string | null>(null)
   const voiceNames = useRef(new Map<string, string>())
   const voiceHandler = useRef<((command: VoiceCommand) => Promise<VoiceResult>) | null>(null)
-  const [demoOpen, setDemoOpen] = useState(IS_DESKTOP)
+  const [demoOpen, setDemoOpen] = useState(false)
   const demoVoice = useRef<((command: VoiceCommand) => Promise<VoiceResult>) | null>(null)
   const bindDemoVoice = useCallback((handler: (command: VoiceCommand) => Promise<VoiceResult>) => { demoVoice.current = handler }, [])
 
@@ -497,7 +497,7 @@ export default function QuorumApp() {
   return (
     <MotionConfig reducedMotion={settings.reduceMotion ? 'always' : 'user'}>
       <main>
-        {IS_DESKTOP && <button onClick={() => setDemoOpen(true)} className="fixed bottom-3 left-3 z-50 rounded-full border border-line bg-surface px-3 py-2 text-xs text-ink">Open presentation demo</button>}
+        {IS_DESKTOP && <button onClick={() => setDemoOpen(true)} className="fixed bottom-3 left-3 z-50 rounded-full border border-line bg-surface px-3 py-2 text-xs text-ink">Agent chats · demo</button>}
         {IS_DESKTOP && <div className="fixed top-3 left-1/2 z-20 -translate-x-1/2 rounded-full border border-line bg-surface/90 px-4 py-2 text-xs text-dim">Desktop beta · VoiceOS project bridge · API / local-model runs {activeId !== 'desktop-workspace' && !complete && active.approval !== 'cancelled' && <button className="ml-2 text-error" onClick={cancelPlan}>Stop run</button>} {outputs[activeId] && <button className="ml-2 text-acc" onClick={() => setShowResult(true)}>View result</button>}</div>}
         {IS_DESKTOP && showResult && outputs[activeId] && <aside role="dialog" aria-label="Your result" className="fixed inset-8 z-50 flex flex-col rounded-2xl border border-line bg-surface p-6 shadow-card"><header className="flex justify-between"><h2 className="text-xl font-semibold">Your result</h2><button onClick={() => setShowResult(false)}>Close</button></header><pre className="my-5 flex-1 overflow-auto whitespace-pre-wrap text-sm">{outputs[activeId]}</pre><button className="rounded-xl bg-acc p-3 text-surface" onClick={() => { const url = URL.createObjectURL(new Blob([outputs[activeId]], { type: 'text/markdown' })); const a = document.createElement('a'); a.href = url; a.download = 'quorum-result.md'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) }}>Save Markdown</button></aside>}
 

@@ -1,6 +1,6 @@
-# Presentation build (0.1.3)
+# Presentation controls (0.1.4)
 
-Quorum opens the presentation workspace by default. All four sample agent conversations are visible with their assigned work and dependencies. Press **Run demo** for a short, repeatable animation: research and build run together, synthesis follows, then review. Replies, workload shares, and completion are explicitly simulated; no provider calls are made in demo mode.
+Quorum opens the original marble workspace by default. The four-chat presentation is available only through **Agent chats · demo**. All four sample agent conversations are visible with their assigned work and dependencies. Press **Run demo** for a short, repeatable animation: research and build run together, synthesis follows, then review. Replies, workload shares, and completion are explicitly simulated; no provider calls are made in demo mode.
 
 Use **Open live workspace** for real connected-model runs. The presentation controls do not replace the routing algorithm.
 
@@ -30,3 +30,7 @@ The desktop API adds three authenticated inbox actions. Its existing session coo
 ## Replacing a desktop build
 
 Quit Quorum and replace the entire `.app` bundle when installing a new build. Do not merge the old and new `Contents/Resources/server` directories. Old Next route files can remain after a directory merge and take precedence over new generated files, leaving an old UI without the current voice handler. User data is outside the app bundle and survives replacement. The local installation was replaced as a complete bundle to remove this mixed-build failure.
+
+## Restore the original workspace
+
+`QuorumApp` now initializes `demoOpen` to false, so the marble interface renders on launch. The chat-board presentation requires an explicit click. UI pseudocode: `start -> marble workspace; optional chat button -> demo board`. Python parallel: `demo_open = False`; Racket parallel: `(define demo-open? #f)`. VoiceOS uses the existing live workspace handler until the optional presentation is opened.
