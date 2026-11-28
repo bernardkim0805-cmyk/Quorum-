@@ -162,34 +162,31 @@ function useLogoTexture(logo: { key: string; initials: string; colour: string })
     }
     badge()
 
-    // A listed brand icon replaces the initials: drawn white on the same coloured disc.
-    const src = LOGO_FILES[logo.key]
-    if (src) {
+    // A listed brand logo replaces the initials, in its exact colours on a white disc.
+    const file = LOGO_FILES[logo.key]
+    if (file) {
       const img = new Image()
       img.onload = () => {
         const glyph = document.createElement('canvas')
         glyph.width = glyph.height = size
         const gg = glyph.getContext('2d')!
-        const box = size * 0.5
+        const box = size * (file.tint ? 0.5 : 0.62)
         gg.drawImage(img, (size - box) / 2, (size - box) / 2, box, box)
-        gg.globalCompositeOperation = 'source-in' // keep the icon's shape, paint it white
-        gg.fillStyle = '#ffffff'
-        gg.fillRect(0, 0, size, size)
-        badge()
-        // clear the initials, then lay the white icon on the disc
-        const base = new THREE.Color(logo.colour)
-        const deep = base.clone().multiplyScalar(0.62)
-        const grad = g.createLinearGradient(0, 0, size, size)
-        grad.addColorStop(0, `#${base.getHexString()}`)
-        grad.addColorStop(1, `#${deep.getHexString()}`)
-        g.fillStyle = grad
+        if (file.tint) {
+          // single-colour icon: keep its shape, paint it the brand's exact colour
+          gg.globalCompositeOperation = 'source-in'
+          gg.fillStyle = file.tint
+          gg.fillRect(0, 0, size, size)
+        }
+        g.clearRect(0, 0, size, size)
+        g.fillStyle = '#ffffff'
         g.beginPath()
-        g.arc(size / 2, size / 2, size * 0.4, 0, Math.PI * 2)
+        g.arc(size / 2, size / 2, size * 0.44, 0, Math.PI * 2)
         g.fill()
         g.drawImage(glyph, 0, 0)
         tex.needsUpdate = true
       }
-      img.src = src
+      img.src = file.src
     }
     return tex
   }, [logo.key, logo.initials, logo.colour])
@@ -205,7 +202,6 @@ function LogoBadge({ radius, logo, state }: { radius: number; logo: { key: strin
   const mat = useRef<THREE.MeshBasicMaterial>(null)
   const camera = useThree((s) => s.camera)
   const parentQ = useMemo(() => new THREE.Quaternion(), [])
-  const pale = useMemo(() => new THREE.Color('#CDD3DC'), [])
   useEffect(() => () => map.dispose(), [map])
   useFrame((_, raw) => {
     const m = mesh.current
@@ -214,10 +210,7 @@ function LogoBadge({ radius, logo, state }: { radius: number; logo: { key: strin
       m.parent.getWorldQuaternion(parentQ).invert()
       m.quaternion.copy(parentQ).multiply(camera.quaternion)
     }
-    if (mat.current) {
-      const target = state === 'queued' ? pale : WHITE
-      mat.current.color.lerp(target, 1 - Math.exp(-Math.min(raw, 0.05) * 4))
-    }
+    // Logos always keep their exact brand colours, whatever the agent's state (the label says the state).
   })
   return (
     <mesh ref={mesh} raycast={() => null}>

@@ -13,13 +13,14 @@ export interface Headmaster {
   name: string
   colour: string
   isVoiceOS: boolean
-  /** Logo badge inside the hub marble; VoiceOS keeps its rainbow ribbon. */
+  /** Logo badge inside the hub marble. */
   logo: { key: string; initials: string; colour: string } | null
 }
 
 export function headmasterFor(id: string): Headmaster {
   const reg = REGISTRATIONS[id]
-  if (id === VOICEOS_ID || !reg) return { id: VOICEOS_ID, name: 'VoiceOS', colour: VOICEOS_COLOUR, isVoiceOS: true, logo: null }
+  if (id === VOICEOS_ID || !reg)
+    return { id: VOICEOS_ID, name: 'VoiceOS', colour: VOICEOS_COLOUR, isVoiceOS: true, logo: { key: 'voiceos', initials: 'VO', colour: VOICEOS_COLOUR } }
   const name = displayName(reg)
   const colour = colourFor(id)[1]
   return { id, name, colour, isVoiceOS: false, logo: { key: logoKeyFor(id), initials: initialsFor(name), colour } }

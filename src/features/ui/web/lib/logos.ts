@@ -5,11 +5,17 @@
 // clean initials badge in the agent's colour instead.
 import { REGISTRATIONS } from './bernard'
 
-/** Logo key → file in public/logos (see public/logos/SOURCE.md). Keys not listed show initials. */
-export const LOGO_FILES: Record<string, string> = {
-  claude: '/logos/claude.svg',
-  gemini: '/logos/googlegemini.svg',
-  ollama: '/logos/ollama.svg',
+/**
+ * Logo key → file in public/logos (sources in public/logos/SOURCE.md). `tint` recolours a
+ * single-colour icon to the brand's exact official hex; without it the file's own colours are kept.
+ * Keys not listed show an initials badge.
+ */
+export const LOGO_FILES: Record<string, { src: string; tint?: string }> = {
+  claude: { src: '/logos/claude.svg', tint: '#D97757' }, // Claude brand orange (claude.ai, via Simple Icons)
+  ollama: { src: '/logos/ollama.svg', tint: '#000000' }, // Ollama black
+  gemini: { src: '/logos/gemini-color.svg' }, // Gemini's own gradient
+  codex: { src: '/logos/codex-color.svg' }, // Codex app mark
+  voiceos: { src: '/logos/voiceos-icon.png' }, // VoiceOS app icon, from voiceos.com
 }
 
 /** The logo slot an agent uses: by provider, and by model for custom APIs and local models. */

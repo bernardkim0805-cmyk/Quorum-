@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ui-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "src/features/ui/web", "run", "dev"],
+      "port": 3000
+    }
+  ]
+}
