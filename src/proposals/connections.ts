@@ -20,12 +20,12 @@ export interface ConnectionPermissions {
   allowedHosts: string[]
 }
 
+/** Per-connection limits. No retry count: adapters make one try per call; the routing engine owns retries. */
 export interface InvocationLimits {
   connectTimeoutMs: number
   totalTimeoutMs: number
   idleTimeoutMs: number
   maxResponseBytes: number
-  maxRetries: number
   maxConcurrency: number
 }
 
@@ -54,7 +54,7 @@ export interface InvocationRequest {
   operation: string
   input: unknown
   idempotencyKey?: string
-  correlation: { requestId: string; runId?: string; workItemId?: string }
+  correlation: { requestId: string; runId: string; workItemId?: string }
 }
 
 export type AdapterErrorCategory =
@@ -110,7 +110,7 @@ export interface AttemptRecord {
   attemptId: string
   attemptNumber: number
   requestId: string
-  runId?: string
+  runId: string
   workItemId?: string
   connectionId: string
   operation: string

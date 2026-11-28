@@ -1,6 +1,6 @@
 # Bernard's integration workspace
 
-Status: planning and environment templates only. No capture, provider calls, MCP execution, evaluation, or model training is implemented. `bernard/work` is the shared planning baseline; [separate worktrees](worktrees.md) support Codex and Claude work.
+Status: plans and environment templates, plus implemented agent registration in `src/features/agents/` (access-mode detection and selection, names and logos, the agent directory). No VoiceOS capture, provider calls, MCP execution, evaluation, or model training is implemented here. The product overview and rules live in `main`'s README; these plans follow it. `bernard/work` is the shared planning baseline; [separate worktrees](worktrees.md) support Codex and Claude work.
 
 ## Work packages
 

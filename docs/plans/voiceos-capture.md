@@ -31,9 +31,26 @@ User speech ──▶ VoiceOS host (ASR, agent, its own context capture → Voic
 
 | Tool | Kind | Arguments | Notes |
 |---|---|---|---|
-| `quorum_submit_task` | Acting (confirmation card) and `execution.mode: "background"` | `instruction` (required); `selected_text` (optional, the exact selected text, only when the request refers to it); `attachments` (optional `attached_file_N` references); `preference` (optional) | The description routes only on an explicit "Quorum" mention. Returns a task ID plus a glance card. |
+| `quorum_submit_task` | Acting (confirmation card) and `execution.mode: "background"` | See [request fields](#quorum_submit_task-fields) | The description routes only on an explicit "Quorum" mention. Returns a task ID plus a glance card. |
 | `quorum_task_status` | Read-only | `task_id` | Must not declare a confirmation card |
 | `quorum_cancel_task` | Acting (small confirmation) | `task_id` | Requests cancellation through the orchestration boundary (decision D4) |
+
+### `quorum_submit_task` fields
+
+These follow the request fields in `main`'s README (section 1) and still need agreement with the shared contracts.
+
+| Field | Required | Filled by VoiceOS's AI with | Quorum treats it as |
+|---|---|---|---|
+| `instruction` | Yes | The requested work | Task text |
+| `problem_description` | No | Its own description of what's on screen and the problem | Agent-supplied interpretation, not verified capture |
+| `selected_text` | No | The exact selected text, only when the request refers to it | Selection with provenance `agent-supplied` |
+| `attachments` | No | `attached_file_N` references | Approved, scoped file references after capture validation |
+| `quality_percent` | No | A number 0–100 from natural speech ("keep it cheap" → low) | Converted to validated `preferences` weights; shown back in the plan |
+| `preference` | No | A preset: `cheap`, `balanced`, or `best` | Mapped to exact, displayed weights; `quality_percent` wins if both are given |
+| `destination` | No | Where the work should go ("my Google Doc", "a new file") | Quorum's workspace or an authorized external target; unsupported targets produce a question |
+| `output_format` | No | The requested format ("as a PDF") | A supported export format (`outputFormat`); unsupported formats produce a question |
+
+Missing or uncertain context produces a question rather than a guess.
 
 Hooks are not needed for the MVP. The `transcript` permission exposes every utterance to the integration, so request it only if C1 shows that agent-supplied arguments are unusable.
 

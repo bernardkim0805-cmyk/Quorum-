@@ -55,7 +55,7 @@ Capture a **gesture segment** (the hand movement over a few seconds) only when:
 - the user is speaking to Quorum, **and**
 - hands are visible and moving with intent (not resting or typing).
 
-We can't tell you exactly when a word like "this" was spoken: VoiceOS gives us the full transcript but no per-word timing. So capture continuously while the user speaks and send segments with accurate timestamps. We match them to the transcript by time.
+We can't tell you exactly when a word like "this" was spoken: VoiceOS gives us the full transcript but no per-word timing. So while the user speaks, keep a short **in-memory** buffer of hand-motion descriptions (no frames or images), and send segments with accurate timestamps. We match them to the transcript by time. Discard buffered motion after about 10 seconds and when the camera turns off. Anything longer, or stored, needs the capture and retention policy that `main`'s README calls for first.
 
 ### What to send
 
@@ -76,7 +76,7 @@ A `GestureSegment` with:
 Each description is sent to AI agents with the user's command. A short text description costs a few dozen tokens; images or video cost far more and send the user's camera feed to an AI service. So:
 
 - **Default:** descriptions only.
-- **Only if needed:** we may ask you for 1–2 still frames for a specific segment, and only when the user has allowed it. Frames are then sent to a vision AI (a free local model by default, or Claude or ChatGPT if the user has one).
+- **Only if needed:** we may ask you for 1–2 still frames for a specific segment, and only after an explicit user action for that request (for example "look at what I'm showing you"); a standing setting isn't enough. Frames are then sent to a vision AI (a free local model by default, or Claude or ChatGPT if the user has one).
 
 ### Accuracy
 
@@ -87,7 +87,8 @@ Explanatory gestures are ambiguous. Report honest confidence. When it's low, we 
 - The camera runs **only when the user turns it on**, with a clear indicator while it's active.
 - All detection runs **on the user's computer**. No video is uploaded for detection.
 - **No frames or video are saved** by default.
-- Only gesture names, descriptions, confidence, and timing reach our side. Still frames are sent only on request, with permission.
+- Only gesture names, descriptions, confidence, and timing reach our side. Still frames are sent only on request, after an explicit user action.
+- Confidence and uncertainty are shown to the user, not just used internally.
 - Hand landmark coordinates stay inside the camera feature unless we later agree otherwise.
 
 ## Suggested tooling (free, local)
@@ -126,7 +127,7 @@ interface GestureSegment {        // explanatory gestures
 interface GestureInput {
   onGesture(listener: (event: GestureEvent) => void): () => void
   onSegment(listener: (segment: GestureSegment) => void): () => void
-  /** Only called with user permission; returns at most 2 still frames. */
+  /** Only called after an explicit user action; returns at most 2 still frames. */
   requestFrames(segmentId: string, signal: AbortSignal): Promise<Array<{ mimeType: string; data: Uint8Array }>>
 }
 ```

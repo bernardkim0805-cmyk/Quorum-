@@ -154,3 +154,14 @@ test('expired sign-in asks to re-register instead of retrying', () => {
   const record: RegistrationRecord = { agentId: 'c', provider: 'codex', mode: 'cli-free', planConfirmed: false, registeredAt: '' }
   assert.deepEqual(fallbackOptions(record, 'auth-expired', detected()), [{ action: 're-register', requiresConsent: false }])
 })
+
+test('a custom API never claims per-token billing, but still needs consent', () => {
+  const custom = { provider: 'custom-api' as const, label: 'My API', freeTierCli: 'no' as const }
+  const out = selectAccessMode(custom, detected({ cliInstalled: null, cliSignedIn: null }))
+  assert.equal(out.kind, 'selected')
+  if (out.kind === 'selected') {
+    assert.match(out.selection.costSummary, /depends on this API/)
+    assert.doesNotMatch(out.selection.costSummary, /per token/)
+    assert.equal(out.selection.requiresConsent, true)
+  }
+})

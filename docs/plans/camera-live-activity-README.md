@@ -41,11 +41,10 @@ These are suggestions; tell us which you can detect reliably.
 
 ### Layer 2: on demand, a smarter AI
 
-Only when something matters, we ask you for 1–2 still frames and send them to a vision AI. Triggers (our side decides):
+Frames leave the computer **only after an explicit user action**, as `main`'s README requires. We then ask you for 1–2 still frames and send them to a vision AI.
 
-- the user says "look at this", "what's this?", or similar;
-- `showing_to_camera` starts;
-- a task explicitly asks for visual context.
+- **Sends frames:** the user says "look at this", "what's this?", or similar, or presses a "Look" control, while the camera is on.
+- **Only offers:** when `showing_to_camera` starts, or a task could use visual context, Quorum *offers* ("Want me to look at that?"). Nothing is sent unless the user says yes.
 
 Which AI is used depends on the user's registered agents, like every other agent in Quorum:
 
@@ -53,11 +52,10 @@ Which AI is used depends on the user's registered agents, like every other agent
 |---|---|
 | Local vision model through Ollama | Free (a few GB download; less accurate) |
 | Claude or ChatGPT | Paid with an API key, or within a subscription where supported. Cheap at a frame or two per question. |
-| Gemini live video (about 1 frame per second) | Paid, the most expensive. Opt-in only, never the default. |
 
 Quorum never switches to a paid option without the user's explicit consent.
 
-**Why two layers:** a big vision AI watching continuously means thousands of images per hour, which is slow and expensive. Layer 1 keeps the cost near zero; layer 2 is used a few times per session.
+**Why two layers:** this is live local detection plus on-demand image analysis, **not continuous video reasoning**. A big vision AI watching continuously would mean thousands of images per hour, which is slow, expensive, and a privacy risk. Layer 1 keeps the cost near zero; layer 2 is used a few times per session, each time because the user asked.
 
 ## What we need from you
 
@@ -72,7 +70,9 @@ Quorum never switches to a paid option without the user's explicit consent.
 - The camera runs **only when the user turns it on**, with a clear "camera active" indicator. Turning it off stops detection immediately.
 - All layer-1 detection runs **on the user's computer**. No video is uploaded for detection.
 - **No frames or video are saved** by default. Activity states are kept in memory only.
-- Frames leave the computer only through `requestFrames`, for a specific question, sent to the AI the user registered.
+- Frames leave the computer only through `requestFrames`, after an explicit user action, for a specific question, sent to an authorized vision-capable agent the user connected.
+- Confidence and uncertainty are always visible to the user, including on activity states.
+- Timeline buffers or contact sheets (several frames over time) are out of scope until a capture and retention policy is agreed.
 - No face recognition, identity, emotion, or sensitive-trait inference.
 - If other people are visible, treat them the same way: no identification, and no frames sent without the user's explicit action.
 
@@ -111,7 +111,8 @@ Still frames for layer 2 reuse `GestureInput.requestFrames` from the gestures RE
 - Sitting still and typing produces one `typing` event, not a stream of them.
 - Leaving the desk for a few seconds produces `away`; returning produces `present`.
 - Holding a notebook up to the camera produces `showing_to_camera` with `objectLabel: 'notebook'` when detectable.
-- No frame is produced unless `requestFrames` is called.
+- No frame is produced unless `requestFrames` is called, and Quorum only calls it after an explicit user action.
+- `showing_to_camera` produces an offer, never a frame.
 - Nothing is written to disk by default.
 - CPU use stays reasonable for continuous use (state the number you measured).
 

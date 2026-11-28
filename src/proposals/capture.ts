@@ -15,13 +15,36 @@ export interface CaptureScope {
   maxSelectionChars: number
 }
 
-/** Raw inputs from a confirmed `quorum_submit_task` call, before validation. */
+/**
+ * Raw inputs from a confirmed `quorum_submit_task` call, before validation.
+ * Field set follows main's README (section 1, proposed request fields).
+ */
 export interface VoiceOSSubmitArgs {
   instruction: string
+  /** VoiceOS's own interpretation of the screen and problem; agent-supplied, not verified capture. */
+  problem_description?: string
+  /** Recorded with provenance `agent-supplied`. */
   selected_text?: string
   /** Host-substituted absolute paths; unresolved `attached_file_N` strings are rejected. */
   attachments?: string[]
-  preference?: string
+  /** 0–100; converted to validated preference weights. Wins over `preference`. */
+  quality_percent?: number
+  preference?: 'cheap' | 'balanced' | 'best'
+  /** Free-text destination; resolved to the workspace or an authorized external target. */
+  destination?: string
+  /** Requested export format, for example "pdf". */
+  output_format?: string
+}
+
+/** Validated request fields handed to the host (README: `preferences`, `destination`, `outputFormat`). */
+export interface ValidatedSubmission {
+  instruction: string
+  problemDescription?: { text: string; provenance: 'agent-supplied' }
+  selection?: { text: string; provenance: 'agent-supplied' | 'adapter-read' }
+  attachments: Array<{ refId: string; mimeType: string; byteCount: number }>
+  preferences?: { qualityWeight: number; efficiencyWeight: number; source: 'quality_percent' | 'preset' }
+  destination: { type: 'workspace' } | { type: 'external'; provider: string; ref: string }
+  outputFormat?: 'pdf' | 'docx' | 'md' | 'txt' | 'folder'
 }
 
 export interface CaptureRequest {
@@ -131,7 +154,7 @@ export interface GestureInput {
   /** Returns an unsubscribe function. */
   onGesture(listener: (event: GestureEvent) => void): () => void
   onSegment(listener: (segment: GestureSegment) => void): () => void
-  /** Only called with user permission; returns at most 2 still frames. */
+  /** Only called after an explicit user action; returns at most 2 still frames. */
   requestFrames(segmentId: string, signal: AbortSignal): Promise<Array<{ mimeType: string; data: Uint8Array }>>
 }
 

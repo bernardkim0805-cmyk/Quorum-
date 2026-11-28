@@ -79,8 +79,11 @@ const COST: Record<AccessMode, string> = {
   'local-model': 'Free. Runs on this computer.',
 }
 
-export function selection(mode: AccessMode, planConfirmed = true): SelectionOutcome {
-  return { kind: 'selected', selection: { mode, planConfirmed, costSummary: COST[mode], requiresConsent: mode === 'api-key' } }
+/** A user-configured API's pricing is unknown to Quorum; never claim per-token billing for it. */
+const CUSTOM_API_COST = 'Cost depends on this API. Quorum shows charges only when the API reports them.'
+
+export function selection(mode: AccessMode, planConfirmed = true, costSummary: string = COST[mode]): SelectionOutcome {
+  return { kind: 'selected', selection: { mode, planConfirmed, costSummary, requiresConsent: mode === 'api-key' } }
 }
 
 function unavailable(reason: string, suggestions: AccessMode[] = []): SelectionOutcome {
@@ -109,7 +112,7 @@ export function selectAccessMode(profile: ProviderProfile, detection: AccessDete
   }
 
   if (profile.provider === 'custom-api') {
-    if (!profile.apiKeyEnv || detection.apiKeyConfigured) return selection('api-key')
+    if (!profile.apiKeyEnv || detection.apiKeyConfigured) return selection('api-key', true, CUSTOM_API_COST)
     return unavailable(`Add ${profile.apiKeyEnv} to .env.local, then register again.`)
   }
 

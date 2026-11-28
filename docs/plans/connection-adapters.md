@@ -77,9 +77,9 @@ Still to build: the user-facing prompts (`RegistrationIO`) and the test request 
 
 ## Invocation, timeouts, and retries
 
-- `invoke(request, signal)` takes an `AbortSignal`, an opaque `invocationId`, the caller's correlation IDs (`requestId`, optional `runId` and `workItemId`), and an optional `idempotencyKey`.
+- `invoke(request, signal)` takes an `AbortSignal`, an opaque `invocationId`, the caller's correlation IDs (`requestId`, `runId`, and optional `workItemId`), and an optional `idempotencyKey`.
 - Limits per connection: connect timeout, total timeout, stream idle timeout, maximum response bytes (bodies are read incrementally and aborted at the cap), and concurrency.
-- Retries default to 0. A retry is allowed only for GET/HEAD, operations marked idempotent, or calls carrying an idempotency key. It honors `Retry-After` up to a cap and uses jittered backoff. **Each retry is a new attempt** with its own attempt ID.
+- **Adapters never retry on their own.** `main`'s README requires one retry owner, and that's the routing engine. An adapter makes exactly one outbound try per `invoke` and reports whether a retry would be safe (`retryable`, `retryAfterMs`). The engine decides whether to call again; each call is a new attempt with its own attempt ID.
 - If the outcome is unknown (the connection dropped or the call timed out after a write was sent), the result is `failed` with category `unknown_outcome` and the call is never retried automatically.
 
 ## Cancellation
@@ -90,7 +90,6 @@ Still to build: the user-facing prompts (`RegistrationIO`) and the test request 
 | HTTP in flight | Abort the fetch, release the body; `cancelled`, or `unknown_outcome` for non-idempotent writes |
 | MCP in flight | Send `notifications/cancelled` for the request ID, stop waiting, ignore any late result |
 | `close()` on stdio | Close stdin, wait a grace period, then SIGTERM followed by SIGKILL; reject pending calls as `cancelled` |
-| Retry backoff | The backoff wait ends immediately when the signal aborts |
 
 ## Error normalization
 
@@ -121,9 +120,9 @@ This follows the committed [efficiency checker plan](efficiency-checker.md): per
 
 | Field | Meaning |
 |---|---|
-| `attemptId` | Unique per outbound try. The component that sends the call allocates it, so adapter retries get new IDs. |
+| `attemptId` | Unique per outbound try. The caller (the engine, through the work session) allocates it; a retry by the engine is a new call with a new ID. |
 | `attemptNumber` | 1-based within (`runId`, `workItemId`) |
-| `requestId`, `runId?`, `workItemId?` | Correlation IDs passed in by the caller. The adapter never invents them. |
+| `requestId`, `runId`, `workItemId?` | Correlation IDs passed in by the caller. `runId` is allocated by the integration host before planning. The adapter never invents them. |
 | `connectionId`, `operation` | Opaque user-assigned IDs. Hash them before export if they could be identifying. |
 | `startedAt`, `elapsedMs` | Wall-clock start for ordering; elapsed time from a monotonic clock in the adapter process |
 | `status` | `succeeded` / `failed` / `cancelled` |
@@ -135,9 +134,9 @@ Rules: emitting must not block or throw into the call path. The sink tolerates d
 
 ## Milestones
 
-1. **A1 — contract agreement:** review these types with Codex (telemetry fields, failure categories, who allocates `runId`) and with the orchestration owner (an executor context with a signal and correlation IDs, since `AgentExecutor.execute` has neither).
+1. **A1 — contract agreement:** review these types with Codex (telemetry fields, failure categories, how check results map to learner signals) and with the orchestration owner (an executor context with a signal and correlation IDs, since `AgentExecutor.execute` has neither).
 2. **A2 — resolution:** a `SecretResolver` over `.env.local` and validation built on the agreed `api-connections.md` schema. Both fail closed.
-3. **A3 — HTTP adapter:** declared operations, auth types, limits, redirects, retries, cancellation, error mapping. Test against a synthetic local server.
+3. **A3 — HTTP adapter:** declared operations, auth types, limits, redirects, cancellation, error mapping (no retries: the engine owns them). Test against a synthetic local server.
 4. **A4 — MCP client adapter:** stdio (trust record, env allowlist, shutdown) and Streamable HTTP. Tool allowlisting and cancellation. Test against a synthetic MCP server.
 5. **A5 — executor bridge and telemetry:** map work items to invocations and emit attempt events to the agreed sink.
 6. **A6 — hardening:** redirect and SSRF tests, oversized and slow responses, process crashes, a redaction canary sweep.
@@ -148,7 +147,7 @@ Rules: emitting must not block or throw into the call path. The sink tolerates d
 - A cross-origin redirect never carries the credential. A redirect to a host outside the allowlist fails as `not_allowed`.
 - Cancelling mid-request finishes within a bounded time, sends MCP `notifications/cancelled`, and never reports success.
 - A non-idempotent call that times out after sending reports `unknown_outcome` and is not retried.
-- A retry produces two attempt events with distinct IDs. Usage from both is reported when available, and null usage stays null.
+- An adapter makes exactly one outbound try per call. When the engine retries, the two calls produce two attempt events with distinct IDs; usage from both is reported when available, and null usage stays null.
 - 401, 403, 429, 5xx, invalid JSON, oversized responses, and server crashes map to the documented categories.
 - Canary secrets, URLs, headers, and bodies never appear in errors, telemetry, or default logs.
 - Two connections with different credentials in one process share no auth state.
