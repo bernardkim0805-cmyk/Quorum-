@@ -347,6 +347,27 @@ These don't establish real-world savings or prove that a repair worked.
 - PASS probabilities are not interchangeable with 1–5 quality ratings.
 - Fractional learned scores require an agreed checking policy.
 
+### Learning implementation and worker resources
+
+The Python learner is now on `main` in `services/learning/`. Its EMA updater stores versioned scores locally; the offline scikit-learn classifier predicts supplied checker outcomes and the regressor predicts input/output tokens. Every predictor artifact remains advisory with `routingEligible: false`; merging does not activate learned routing.
+
+| Resource | Use |
+|---|---|
+| [Learning README](services/learning/README.md) | Private SQLite state, explicit priors, feedback commands, deduplication, and setup |
+| [Scikit-learn guide](services/learning/SCIKIT.md) | Grouped evaluation, metrics, coverage gates, training/prediction, and limitations |
+| [Worst-case experiment](services/learning/WORST_CASE.md) | Synthetic wasteful-router test with deduplication and price-only controls; no claims of real-world savings |
+| [Function walkthrough](services/learning/WALKTHROUGH.md) | Python/Racket explanations of functions and tests |
+| [Dataset catalog](docs/plans/dataset-catalog.md) | 120 work families and coverage dimensions; a specification, not populated or universally exhaustive datasets |
+| [Routing coverage supplement](docs/plans/routing-dataset-coverage.md) | Engine-specific score, cascade, usage, and objective cases |
+| [Telemetry proposal](docs/plans/efficiency-telemetry.md) | Proposed event names, identity, usage, effect-state, and reconciliation semantics |
+| [Claude telemetry handoff](docs/plans/claude-telemetry-handoff.md) | Adapter field names and ownership decisions |
+| [Saved routing explanation](docs/reference/routing-engine-sharvesh.md) | Historical source and its differences from the current engine |
+| [Historical engine audit](docs/reviews/engine-ml-alignment.md) | Pinned pre-fix review; consult current engine docs for resolved findings |
+
+The engine's `createLearningObserver(writeCommand)` supplies attributed observe commands. The host must seed model/version/step keys, connect private Python transport, and account for incomplete delivery. The broader proposed telemetry protocol is not automatically identical to engine events or the offline predictor schema. Do not feed `StepReport` directly into training or substitute probabilities for quality ratings.
+
+Real data collection, output-cap/task-family mapping, representative held-out evaluation, fractional-score policy, and activation/rollback gates remain work for the owners above. The Python service performs no provider calls and does not load private API configuration.
+
 ## 12. Data and event handoff
 
 Preserve existing contracts and frozen report fields. Coordinate additive extensions with their owners.
@@ -392,7 +413,7 @@ Keep credentials, private connection settings, captures, files, run data, datase
 | Routing engine | Merged into `main`, including connected-agent execution, approval APIs, observations, and shadow-learning hooks; application wiring remains | [`engine/`](engine/README.md); see section 15 |
 | Work sessions and learning policies | Merged into `main`; guarded host/session integration present | `src/features/environment/`, `src/integration/work-session.ts` from `justin/student-guardrails` |
 | Web UI | Feature-branch implementation; the full inventory above remains planned | `feature/ui` |
-| Python efficiency learner | Offline/shadow implementation | `bernard/codex` |
+| Python efficiency learner | Merged into `main`; EMA learner, offline predictors, and synthetic evaluation; live activation remains disabled | [`services/learning/`](services/learning/README.md) |
 | Complete VoiceOS and camera experience | Planned integration | VoiceOS plans on `bernard/claude`; camera on the `Camera` branches |
 | Shared editor, external documents, export, durable history | Planned | — |
 
@@ -484,10 +505,23 @@ MOCK_AI=true RUN_REAL=false npm run test:offline
 
 See [the engine README](engine/README.md) and [function walkthrough](engine/WALKTHROUGH.md) for its connection/approval/observation contracts.
 
+The Python module has its own environment. Python 3.14 reproduces the verified lock; although the source supports 3.11+, the pinned NumPy/SciPy versions require Python 3.12+ and the lock cannot be used unchanged on 3.11.
+
+```bash
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -r services/learning/requirements.lock
+.venv/bin/python -m pip install --no-deps -e services/learning
+.venv/bin/python -m unittest discover -s services/learning/tests -v
+```
+
+The current Python suite has 26 tests, including persistence/replay protection, grouped predictor evaluation, CLI workflows, and the synthetic worst-case experiment. Databases, datasets, model artifacts, and environments stay private and untracked.
+
 ### Repository layout
 
 | Path | Contents |
 |---|---|
+| `services/learning/` | Local Python learner, offline predictors, and synthetic evaluation |
+| `src/features/learning/fixtures/` | Synthetic preference/accounting fixtures and work-type catalog |
 | `engine/` | Sharvesh's routing engine, connected-agent interfaces, and offline regression suites |
 | `src/types.ts` | Shared request, preference, agent, work-item, and plan types |
 | `src/features/<feature>/contracts.ts` | Each feature's contract |

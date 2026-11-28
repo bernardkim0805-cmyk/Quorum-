@@ -1,0 +1,752 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "quorum-preference-seed-v1",
+  "synthetic": true,
+  "purpose": "Synthetic reference rankings for user-defined efficiency; not measured performance, learned repair outcomes, or a global optimum.",
+  "objective": {
+    "id": "weighted-token-savings-quality-v1",
+    "referenceTokens": 1000,
+    "tokenScope": "execution_attempts",
+    "qualityScale": [
+      0,
+      1
+    ],
+    "qualitySource": "synthetic externally supplied agent evaluation",
+    "tokenEfficiencyFormula": "1 - min(actualTokens / referenceTokens, 1)",
+    "utilityFormula": "tokenWeight * tokenEfficiency + qualityWeight * suppliedQuality"
+  },
+  "profiles": [
+    {
+      "id": "tokens-90-quality-10",
+      "tokenWeight": 0.9,
+      "qualityWeight": 0.1
+    },
+    {
+      "id": "balanced-50-50",
+      "tokenWeight": 0.5,
+      "qualityWeight": 0.5
+    },
+    {
+      "id": "tokens-10-quality-90",
+      "tokenWeight": 0.1,
+      "qualityWeight": 0.9
+    },
+    {
+      "id": "tokens-only",
+      "tokenWeight": 1,
+      "qualityWeight": 0
+    },
+    {
+      "id": "quality-only",
+      "tokenWeight": 0,
+      "qualityWeight": 1
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "preference-changes-winner",
+      "description": "Same successful candidates, different preferences; lower quality may win.",
+      "constraints": {},
+      "candidates": [
+        {
+          "id": "lean",
+          "actualTokens": 100,
+          "suppliedQuality": 0.5,
+          "agentValidation": "passed"
+        },
+        {
+          "id": "thorough",
+          "actualTokens": 700,
+          "suppliedQuality": 0.95,
+          "agentValidation": "passed"
+        },
+        {
+          "id": "middle",
+          "actualTokens": 300,
+          "suppliedQuality": 0.8,
+          "agentValidation": "passed"
+        }
+      ],
+      "synthetic": true,
+      "expectationsByProfile": {
+        "tokens-90-quality-10": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "lean"
+          ],
+          "eligibleMeasuredScores": {
+            "lean": 0.86,
+            "thorough": 0.365,
+            "middle": 0.71
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        },
+        "balanced-50-50": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "middle"
+          ],
+          "eligibleMeasuredScores": {
+            "lean": 0.7,
+            "thorough": 0.625,
+            "middle": 0.75
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        },
+        "tokens-10-quality-90": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "thorough"
+          ],
+          "eligibleMeasuredScores": {
+            "lean": 0.54,
+            "thorough": 0.885,
+            "middle": 0.79
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        },
+        "tokens-only": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "lean"
+          ],
+          "eligibleMeasuredScores": {
+            "lean": 0.9,
+            "thorough": 0.3,
+            "middle": 0.7
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        },
+        "quality-only": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "thorough"
+          ],
+          "eligibleMeasuredScores": {
+            "lean": 0.5,
+            "thorough": 0.95,
+            "middle": 0.8
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        }
+      }
+    },
+    {
+      "id": "explicit-token-budget",
+      "description": "User explicitly limits execution tokens to 200.",
+      "constraints": {
+        "tokenBudget": 200
+      },
+      "candidates": [
+        {
+          "id": "lean",
+          "actualTokens": 100,
+          "suppliedQuality": 0.5,
+          "agentValidation": "passed"
+        },
+        {
+          "id": "thorough",
+          "actualTokens": 700,
+          "suppliedQuality": 0.95,
+          "agentValidation": "passed"
+        },
+        {
+          "id": "middle",
+          "actualTokens": 300,
+          "suppliedQuality": 0.8,
+          "agentValidation": "passed"
+        }
+      ],
+      "synthetic": true,
+      "expectationsByProfile": {
+        "tokens-90-quality-10": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "lean"
+          ],
+          "eligibleMeasuredScores": {
+            "lean": 0.86
+          },
+          "excludedCandidateIds": [
+            "thorough",
+            "middle"
+          ],
+          "unknownCandidateIds": []
+        },
+        "balanced-50-50": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "lean"
+          ],
+          "eligibleMeasuredScores": {
+            "lean": 0.7
+          },
+          "excludedCandidateIds": [
+            "thorough",
+            "middle"
+          ],
+          "unknownCandidateIds": []
+        },
+        "tokens-10-quality-90": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "lean"
+          ],
+          "eligibleMeasuredScores": {
+            "lean": 0.54
+          },
+          "excludedCandidateIds": [
+            "thorough",
+            "middle"
+          ],
+          "unknownCandidateIds": []
+        },
+        "tokens-only": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "lean"
+          ],
+          "eligibleMeasuredScores": {
+            "lean": 0.9
+          },
+          "excludedCandidateIds": [
+            "thorough",
+            "middle"
+          ],
+          "unknownCandidateIds": []
+        },
+        "quality-only": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "lean"
+          ],
+          "eligibleMeasuredScores": {
+            "lean": 0.5
+          },
+          "excludedCandidateIds": [
+            "thorough",
+            "middle"
+          ],
+          "unknownCandidateIds": []
+        }
+      }
+    },
+    {
+      "id": "explicit-quality-floor",
+      "description": "User explicitly requires quality of at least 0.9.",
+      "constraints": {
+        "minimumQuality": 0.9
+      },
+      "candidates": [
+        {
+          "id": "lean",
+          "actualTokens": 100,
+          "suppliedQuality": 0.5,
+          "agentValidation": "passed"
+        },
+        {
+          "id": "thorough",
+          "actualTokens": 700,
+          "suppliedQuality": 0.95,
+          "agentValidation": "passed"
+        },
+        {
+          "id": "middle",
+          "actualTokens": 300,
+          "suppliedQuality": 0.8,
+          "agentValidation": "passed"
+        }
+      ],
+      "synthetic": true,
+      "expectationsByProfile": {
+        "tokens-90-quality-10": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "thorough"
+          ],
+          "eligibleMeasuredScores": {
+            "thorough": 0.365
+          },
+          "excludedCandidateIds": [
+            "lean",
+            "middle"
+          ],
+          "unknownCandidateIds": []
+        },
+        "balanced-50-50": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "thorough"
+          ],
+          "eligibleMeasuredScores": {
+            "thorough": 0.625
+          },
+          "excludedCandidateIds": [
+            "lean",
+            "middle"
+          ],
+          "unknownCandidateIds": []
+        },
+        "tokens-10-quality-90": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "thorough"
+          ],
+          "eligibleMeasuredScores": {
+            "thorough": 0.885
+          },
+          "excludedCandidateIds": [
+            "lean",
+            "middle"
+          ],
+          "unknownCandidateIds": []
+        },
+        "tokens-only": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "thorough"
+          ],
+          "eligibleMeasuredScores": {
+            "thorough": 0.3
+          },
+          "excludedCandidateIds": [
+            "lean",
+            "middle"
+          ],
+          "unknownCandidateIds": []
+        },
+        "quality-only": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "thorough"
+          ],
+          "eligibleMeasuredScores": {
+            "thorough": 0.95
+          },
+          "excludedCandidateIds": [
+            "lean",
+            "middle"
+          ],
+          "unknownCandidateIds": []
+        }
+      }
+    },
+    {
+      "id": "infeasible-user-constraints",
+      "description": "No candidate meets both requested hard constraints.",
+      "constraints": {
+        "tokenBudget": 200,
+        "minimumQuality": 0.9
+      },
+      "candidates": [
+        {
+          "id": "lean",
+          "actualTokens": 100,
+          "suppliedQuality": 0.5,
+          "agentValidation": "passed"
+        },
+        {
+          "id": "thorough",
+          "actualTokens": 700,
+          "suppliedQuality": 0.95,
+          "agentValidation": "passed"
+        },
+        {
+          "id": "middle",
+          "actualTokens": 300,
+          "suppliedQuality": 0.8,
+          "agentValidation": "passed"
+        }
+      ],
+      "synthetic": true,
+      "expectationsByProfile": {
+        "tokens-90-quality-10": {
+          "status": "no_feasible_candidate",
+          "bestCandidateIds": [],
+          "eligibleMeasuredScores": {},
+          "excludedCandidateIds": [
+            "lean",
+            "thorough",
+            "middle"
+          ],
+          "unknownCandidateIds": []
+        },
+        "balanced-50-50": {
+          "status": "no_feasible_candidate",
+          "bestCandidateIds": [],
+          "eligibleMeasuredScores": {},
+          "excludedCandidateIds": [
+            "lean",
+            "thorough",
+            "middle"
+          ],
+          "unknownCandidateIds": []
+        },
+        "tokens-10-quality-90": {
+          "status": "no_feasible_candidate",
+          "bestCandidateIds": [],
+          "eligibleMeasuredScores": {},
+          "excludedCandidateIds": [
+            "lean",
+            "thorough",
+            "middle"
+          ],
+          "unknownCandidateIds": []
+        },
+        "tokens-only": {
+          "status": "no_feasible_candidate",
+          "bestCandidateIds": [],
+          "eligibleMeasuredScores": {},
+          "excludedCandidateIds": [
+            "lean",
+            "thorough",
+            "middle"
+          ],
+          "unknownCandidateIds": []
+        },
+        "quality-only": {
+          "status": "no_feasible_candidate",
+          "bestCandidateIds": [],
+          "eligibleMeasuredScores": {},
+          "excludedCandidateIds": [
+            "lean",
+            "thorough",
+            "middle"
+          ],
+          "unknownCandidateIds": []
+        }
+      }
+    },
+    {
+      "id": "identical-candidate-tie",
+      "description": "Equal measured outcomes must tie regardless of preference.",
+      "constraints": {},
+      "candidates": [
+        {
+          "id": "a",
+          "actualTokens": 300,
+          "suppliedQuality": 0.8,
+          "agentValidation": "passed"
+        },
+        {
+          "id": "b",
+          "actualTokens": 300,
+          "suppliedQuality": 0.8,
+          "agentValidation": "passed"
+        }
+      ],
+      "synthetic": true,
+      "expectationsByProfile": {
+        "tokens-90-quality-10": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "a",
+            "b"
+          ],
+          "eligibleMeasuredScores": {
+            "a": 0.71,
+            "b": 0.71
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        },
+        "balanced-50-50": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "a",
+            "b"
+          ],
+          "eligibleMeasuredScores": {
+            "a": 0.75,
+            "b": 0.75
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        },
+        "tokens-10-quality-90": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "a",
+            "b"
+          ],
+          "eligibleMeasuredScores": {
+            "a": 0.79,
+            "b": 0.79
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        },
+        "tokens-only": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "a",
+            "b"
+          ],
+          "eligibleMeasuredScores": {
+            "a": 0.7,
+            "b": 0.7
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        },
+        "quality-only": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "a",
+            "b"
+          ],
+          "eligibleMeasuredScores": {
+            "a": 0.8,
+            "b": 0.8
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        }
+      }
+    },
+    {
+      "id": "dominated-candidate",
+      "description": "At equal quality, fewer tokens wins whenever token weight is positive.",
+      "constraints": {},
+      "candidates": [
+        {
+          "id": "lean",
+          "actualTokens": 100,
+          "suppliedQuality": 0.8,
+          "agentValidation": "passed"
+        },
+        {
+          "id": "wasteful",
+          "actualTokens": 700,
+          "suppliedQuality": 0.8,
+          "agentValidation": "passed"
+        }
+      ],
+      "synthetic": true,
+      "expectationsByProfile": {
+        "tokens-90-quality-10": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "lean"
+          ],
+          "eligibleMeasuredScores": {
+            "lean": 0.89,
+            "wasteful": 0.35
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        },
+        "balanced-50-50": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "lean"
+          ],
+          "eligibleMeasuredScores": {
+            "lean": 0.85,
+            "wasteful": 0.55
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        },
+        "tokens-10-quality-90": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "lean"
+          ],
+          "eligibleMeasuredScores": {
+            "lean": 0.81,
+            "wasteful": 0.75
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        },
+        "tokens-only": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "lean"
+          ],
+          "eligibleMeasuredScores": {
+            "lean": 0.9,
+            "wasteful": 0.3
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        },
+        "quality-only": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "lean",
+            "wasteful"
+          ],
+          "eligibleMeasuredScores": {
+            "lean": 0.8,
+            "wasteful": 0.8
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        }
+      }
+    },
+    {
+      "id": "unknown-token-usage",
+      "description": "Token usage is unknown; quality-only scoring can still compare supplied quality.",
+      "constraints": {},
+      "candidates": [
+        {
+          "id": "known",
+          "actualTokens": 100,
+          "suppliedQuality": 0.5,
+          "agentValidation": "passed"
+        },
+        {
+          "id": "unknown",
+          "actualTokens": null,
+          "suppliedQuality": 0.95,
+          "agentValidation": "passed"
+        }
+      ],
+      "synthetic": true,
+      "expectationsByProfile": {
+        "tokens-90-quality-10": {
+          "status": "insufficient_evidence",
+          "bestCandidateIds": [],
+          "eligibleMeasuredScores": {
+            "known": 0.86
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": [
+            "unknown"
+          ]
+        },
+        "balanced-50-50": {
+          "status": "insufficient_evidence",
+          "bestCandidateIds": [],
+          "eligibleMeasuredScores": {
+            "known": 0.7
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": [
+            "unknown"
+          ]
+        },
+        "tokens-10-quality-90": {
+          "status": "insufficient_evidence",
+          "bestCandidateIds": [],
+          "eligibleMeasuredScores": {
+            "known": 0.54
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": [
+            "unknown"
+          ]
+        },
+        "tokens-only": {
+          "status": "insufficient_evidence",
+          "bestCandidateIds": [],
+          "eligibleMeasuredScores": {
+            "known": 0.9
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": [
+            "unknown"
+          ]
+        },
+        "quality-only": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "unknown"
+          ],
+          "eligibleMeasuredScores": {
+            "known": 0.5,
+            "unknown": 0.95
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        }
+      }
+    },
+    {
+      "id": "unknown-quality",
+      "description": "Quality is unknown; tokens-only scoring can still compare usage.",
+      "constraints": {},
+      "candidates": [
+        {
+          "id": "known",
+          "actualTokens": 700,
+          "suppliedQuality": 0.95,
+          "agentValidation": "passed"
+        },
+        {
+          "id": "unknown",
+          "actualTokens": 100,
+          "suppliedQuality": null,
+          "agentValidation": "passed"
+        }
+      ],
+      "synthetic": true,
+      "expectationsByProfile": {
+        "tokens-90-quality-10": {
+          "status": "insufficient_evidence",
+          "bestCandidateIds": [],
+          "eligibleMeasuredScores": {
+            "known": 0.365
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": [
+            "unknown"
+          ]
+        },
+        "balanced-50-50": {
+          "status": "insufficient_evidence",
+          "bestCandidateIds": [],
+          "eligibleMeasuredScores": {
+            "known": 0.625
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": [
+            "unknown"
+          ]
+        },
+        "tokens-10-quality-90": {
+          "status": "insufficient_evidence",
+          "bestCandidateIds": [],
+          "eligibleMeasuredScores": {
+            "known": 0.885
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": [
+            "unknown"
+          ]
+        },
+        "tokens-only": {
+          "status": "ranked",
+          "bestCandidateIds": [
+            "unknown"
+          ],
+          "eligibleMeasuredScores": {
+            "known": 0.3,
+            "unknown": 0.9
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": []
+        },
+        "quality-only": {
+          "status": "insufficient_evidence",
+          "bestCandidateIds": [],
+          "eligibleMeasuredScores": {
+            "known": 0.95
+          },
+          "excludedCandidateIds": [],
+          "unknownCandidateIds": [
+            "unknown"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "features": {
+    "modelId": "synthetic-model-0",
+    "modelVersion": "fixture-v1",
+    "taskFamily": "beginner-explanation",
+    "stepType": "write",
+    "difficulty": 1,
+    "contextChars": 400,
+    "dependencyCount": 0,
+    "requestedOutputTokens": 300
+  },
+  "pricing": {
+    "modelId": "synthetic-model-0",
+    "modelVersion": "fixture-v1",
+    "pricingVersion": "invented-smoke-rates-v1",
+    "inputUsdPerMillion": 1.0,
+    "outputUsdPerMillion": 2.0
+  }
+}
