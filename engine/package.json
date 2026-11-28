@@ -10,7 +10,10 @@
     "test:split": "tsx tests/testSplitter.ts",
     "test:run": "tsx tests/testRun.ts",
     "test:cascade": "tsx tests/testCascade.ts",
-    "test:receipt": "tsx tests/testReceipt.ts"
+    "test:receipt": "tsx tests/testReceipt.ts",
+    "check": "tsc --noEmit",
+    "test:integration": "tsx --test tests/testIntegration.ts",
+    "test:offline": "npm run check && npm run test:integration && npm run test:pick && npm run test:cascade && npm run test:run && npm run test:receipt"
   },
   "keywords": [],
   "author": "",

@@ -7,24 +7,66 @@
 // without knowing which is which. The judge's cost is shown but not counted
 // against either side. The verdict says plainly when one call was cheaper.
 
-import { callModel } from "./callModel.js";
-import { enabledModels } from "./models.js";
-import type { Model } from "./models.js";
 import { estimateCost } from "./pickModel.js";
+import { routingCandidates, capableOf } from "./agents.js";
+import type { Candidate } from "./agents.js";
+import { callAgent } from "./adapters.js";
+import { newRunContext } from "./events.js";
+import type { AttemptEvent, CallRole, RunContext } from "./events.js";
 import { ETHICS_RULES } from "./prompts.js";
 import { runPlan } from "./runPlan.js";
 import type { StepReport } from "./runPlan.js";
 import { splitTask, extractJson } from "./splitter.js";
+import type { SplitResult } from "./splitter.js";
 import type { Step, Weights } from "./types.js";
 
 export const PRICES_LAST_CHECKED = "2026-11-27";
 
 export interface ReceiptOptions {
   compareSingleCall?: boolean; // default true
-  onStepDone?: (report: StepReport) => void;
+  onStepDone?: (report: StepReport) => unknown;
+  ctx?: RunContext; // the run owner's context (runId, observer); made here if absent
+  prepared?: SplitResult; // approved planning result; never plan again during execution
+}
+
+// Token use, kept apart from dollars. Unknown usage stays unknown: it is
+// counted in attemptsWithUnknownUsage, never added as 0.
+export interface TokenUsage {
+  inputTokens: number; // sum over attempts that reported usage
+  outputTokens: number;
+  attempts: number;
+  attemptsWithUnknownUsage: number;
+  complete: boolean; // true only if every attempt reported usage
+  estimatedInputTokens: number;
+  estimatedOutputTokens: number;
+}
+
+export function tokenUsage(events: RunContext["events"], roles: CallRole[]): TokenUsage {
+  const usage: TokenUsage = { inputTokens: 0, outputTokens: 0, attempts: 0, attemptsWithUnknownUsage: 0, complete: true, estimatedInputTokens: 0, estimatedOutputTokens: 0 };
+  for (const event of events) {
+    if (event.kind !== "attempt" || !roles.includes(event.role)) {
+      continue;
+    }
+    const attempt = event as AttemptEvent;
+    usage.attempts = usage.attempts + 1;
+    if (!attempt.usageComplete) {
+      usage.attemptsWithUnknownUsage = usage.attemptsWithUnknownUsage + 1;
+      usage.complete = false;
+    }
+    if (attempt.usageProvenance === "estimated") {
+      usage.estimatedInputTokens += attempt.inputTokens ?? 0;
+      usage.estimatedOutputTokens += attempt.outputTokens ?? 0;
+      continue;
+    }
+    if (!attempt.usageComplete) usage.complete = false;
+    usage.inputTokens += attempt.inputTokens ?? 0;
+    usage.outputTokens += attempt.outputTokens ?? 0;
+  }
+  return usage;
 }
 
 export interface Receipt {
+  runId: string;
   task: string;
   pricesLastChecked: string;
   engine: {
@@ -32,6 +74,7 @@ export interface Receipt {
     plannerCostUsd: number;
     stepsCostUsd: number;
     checkAndRedoCostUsd: number; // part of stepsCostUsd
+    tokens: TokenUsage; // planner + steps + checks + redos, separate from dollars
     ms: number;
     planNote: string;
     usedFallbackPlan: boolean;
@@ -49,6 +92,7 @@ export interface Receipt {
     answer: string;
     score: number | null;
     error: string | null;
+    tokens?: TokenUsage;
   } | null;
   judge: {
     model: string;
@@ -57,6 +101,21 @@ export interface Receipt {
     error: string | null;
   } | null;
   verdict: string;
+  measurements: { engine: CostCoverage; experiment: CostCoverage; experimentTokens: TokenUsage };
+}
+
+export interface CostCoverage {
+  knownValuationUsd: number;
+  totalValuationUsd: number | null; // null if any call lacks complete valued usage
+  attemptsWithoutValuation: number;
+  basis: "configured-token-rates"; // never a claim of confirmed provider billing
+}
+
+function costCoverage(ctx: RunContext, roles: CallRole[]): CostCoverage {
+  const calls = ctx.events.filter((e): e is AttemptEvent => e.kind === "attempt" && roles.includes(e.role));
+  const knownValuationUsd = calls.reduce((sum, e) => sum + (e.costUsd ?? 0), 0);
+  const attemptsWithoutValuation = calls.filter((e) => e.costUsd === null).length;
+  return { knownValuationUsd, totalValuationUsd: attemptsWithoutValuation ? null : knownValuationUsd, attemptsWithoutValuation, basis: "configured-token-rates" };
 }
 
 const SINGLE_CALL_PROMPT =
@@ -75,10 +134,10 @@ const JUDGE_PROMPT =
   'Reply with JSON only: {"answer1": <1-5>, "answer2": <1-5>, "why": "<one or two sentences>"}';
 
 // Highest total quality across step types; the pricier one wins a tie.
-export function strongestEnabled(): Model | null {
-  let best: Model | null = null;
+export function strongestEnabled(pool: Candidate[] = routingCandidates()): Candidate | null {
+  let best: Candidate | null = null;
   let bestTotal = -1;
-  for (const model of enabledModels()) {
+  for (const model of pool) {
     let total = 0;
     for (const value of Object.values(model.quality)) {
       total = total + value;
@@ -179,10 +238,14 @@ function clampScore(value: unknown): number | null {
   return n;
 }
 
-async function runSingleCall(task: string, model: Model) {
+async function runSingleCall(task: string, model: Candidate, ctx: RunContext) {
   const started = Date.now();
   try {
-    const reply = await callModel(model.provider, model.name, SINGLE_CALL_PROMPT, task, "medium");
+    const reply = await callAgent(model, "comparison", SINGLE_CALL_PROMPT, task, "medium", ctx, {
+      stepId: null,
+      stepType: null,
+      attemptNumber: 1,
+    });
     return {
       model: model.name,
       costUsd: estimateCost(model, reply.tokensIn, reply.tokensOut),
@@ -190,13 +253,15 @@ async function runSingleCall(task: string, model: Model) {
       answer: reply.text,
       score: null as number | null,
       error: null as string | null,
+      tokens: undefined as TokenUsage | undefined,
     };
   } catch (err) {
-    return { model: model.name, costUsd: 0, ms: Date.now() - started, answer: "", score: null, error: String(err).slice(0, 160) };
+    const message = err instanceof Error ? err.message : String(err);
+    return { model: model.name, costUsd: 0, ms: Date.now() - started, answer: "", score: null, error: message.slice(0, 160), tokens: undefined as TokenUsage | undefined };
   }
 }
 
-async function judgeBoth(task: string, engineText: string, singleText: string, judge: Model) {
+async function judgeBoth(task: string, engineText: string, singleText: string, judge: Candidate, ctx: RunContext) {
   if (process.env.MOCK_AI === "true") {
     return { engineScore: 4, singleScore: 4, note: "mock judge: 4 and 4", costUsd: 0, error: null as string | null };
   }
@@ -208,7 +273,7 @@ async function judgeBoth(task: string, engineText: string, singleText: string, j
   const userText = "STUDENT REQUEST:\n" + task + "\n\nANSWER 1:\n" + first + "\n\nANSWER 2:\n" + second;
 
   try {
-    const reply = await callModel(judge.provider, judge.name, JUDGE_PROMPT, userText, "low");
+    const reply = await callAgent(judge, "judge", JUDGE_PROMPT, userText, "low", ctx, { stepId: null, stepType: null, attemptNumber: 1 });
     const cost = estimateCost(judge, reply.tokensIn, reply.tokensOut);
     const parsed = extractJson(reply.text) as { answer1?: unknown; answer2?: unknown; why?: unknown } | null;
     if (parsed === null) {
@@ -236,16 +301,20 @@ async function judgeBoth(task: string, engineText: string, singleText: string, j
 
 export async function runWithReceipt(task: string, weights: Weights, options: ReceiptOptions = {}): Promise<Receipt> {
   const compare = options.compareSingleCall !== false;
-  const strongest = strongestEnabled();
+  const ctx = options.ctx ?? newRunContext();
+  const pool = routingCandidates();
+  const comparisonPool = options.prepared ? pool.filter((c) => options.prepared!.steps.every((s) => c.capabilities.includes(s.type))) : pool;
+  const strongest = strongestEnabled(comparisonPool);
+  const judge = strongestEnabled(capableOf(pool, "check"));
 
   // A and B run at the same time; the student isn't kept waiting for the comparison.
   const engineStarted = Date.now();
   const enginePromise = (async () => {
-    const split = await splitTask(task);
-    const run = await runPlan(split.steps, task, weights, options.onStepDone);
+    const split = options.prepared ?? await splitTask(task, ctx);
+    const run = await runPlan(split.steps, task, weights, options.onStepDone, ctx);
     return { split: split, run: run, ms: Date.now() - engineStarted };
   })();
-  const singlePromise = compare && strongest !== null ? runSingleCall(task, strongest) : Promise.resolve(null);
+  const singlePromise = compare && strongest !== null ? runSingleCall(task, strongest, ctx) : Promise.resolve(null);
 
   const engineDone = await enginePromise;
   const single = await singlePromise;
@@ -262,15 +331,19 @@ export async function runWithReceipt(task: string, weights: Weights, options: Re
 
   let engineScore: number | null = null;
   let judgeInfo: Receipt["judge"] = null;
-  if (single !== null && single.error === null && strongest !== null) {
-    const verdict = await judgeBoth(task, answer, single.answer, strongest);
+  if (single !== null && single.error === null && judge !== null) {
+    const verdict = await judgeBoth(task, answer, single.answer, judge, ctx);
     engineScore = verdict.engineScore;
     single.score = verdict.singleScore;
-    judgeInfo = { model: strongest.name, costUsd: verdict.costUsd, note: verdict.note, error: verdict.error };
+    judgeInfo = { model: judge.name, costUsd: verdict.costUsd, note: verdict.note, error: verdict.error };
   }
 
   const engineCost = plannerCost + run.totalCost;
+  if (single !== null) {
+    single.tokens = tokenUsage(ctx.events, ["comparison"]);
+  }
   return {
+    runId: ctx.runId,
     task: task,
     pricesLastChecked: PRICES_LAST_CHECKED,
     engine: {
@@ -278,6 +351,7 @@ export async function runWithReceipt(task: string, weights: Weights, options: Re
       plannerCostUsd: plannerCost,
       stepsCostUsd: run.totalCost,
       checkAndRedoCostUsd: checkAndRedo,
+      tokens: tokenUsage(ctx.events, ["planner", "execution", "retry", "checker"]),
       ms: engineDone.ms,
       planNote: split.note,
       usedFallbackPlan: split.usedFallback,
@@ -291,5 +365,10 @@ export async function runWithReceipt(task: string, weights: Weights, options: Re
     single: single,
     judge: judgeInfo,
     verdict: makeVerdict(engineCost, engineDone.ms, engineScore, single),
+    measurements: {
+      engine: costCoverage(ctx, ["planner", "execution", "retry", "checker"]),
+      experiment: costCoverage(ctx, ["planner", "execution", "retry", "checker", "comparison", "judge"]),
+      experimentTokens: tokenUsage(ctx.events, ["planner", "execution", "retry", "checker", "comparison", "judge"]),
+    },
   };
 }

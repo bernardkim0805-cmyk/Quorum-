@@ -1,6 +1,7 @@
 // Shared shapes passed between the splitter, pickModel, runPlan and the UI.
 
-import type { Model, StepType } from "./models.js";
+import type { StepType } from "./models.js";
+import type { Candidate } from "./agents.js";
 
 // One piece of work from the splitter.
 export interface Step {
@@ -17,11 +18,12 @@ export interface Weights {
   quality: number;
   cost: number;
   speed: number;
+  tokens?: number; // optional: how much the user cares about using fewer tokens (separate from dollars)
 }
 
 // What pickModel decided for one step.
 export interface ModelChoice {
-  model: Model;
+  model: Candidate; // the connected agent chosen
   needed: number; // quality bar for this step, 1-5
   quality: number; // the chosen model's quality for this step type
   metBar: boolean; // false when no enabled model was good enough

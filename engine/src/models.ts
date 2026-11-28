@@ -43,6 +43,9 @@ function q(
   return { summarize, research, write, code, plan, check };
 }
 
+// Date the prices below were checked.
+export const PRICES_CHECKED = "2026-11-27";
+
 export const models: Model[] = [
   // Groq - free, fast, OpenAI-compatible API
   {

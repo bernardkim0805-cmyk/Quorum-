@@ -9,6 +9,7 @@ import type { Receipt } from "../src/receipt.js";
 import type { StepReport } from "../src/runPlan.js";
 import { examplePlan } from "../src/splitter.js";
 import type { Weights } from "../src/types.js";
+import { setConnectedAgents, agentsFromEnv } from "../src/agents.js";
 
 const REAL = process.env.RUN_REAL === "true";
 const BALANCED: Weights = { quality: 0.4, cost: 0.4, speed: 0.2 };
@@ -76,7 +77,7 @@ function fakeReport(id: string, type: StepReport["type"], output: string): StepR
     stepId: id, type: type, description: "", status: "done", wave: 1, provider: null, model: null, firstChoice: null,
     retried: false, effort: null, freeTier: false, needed: 0, quality: 0, metBar: true, tokensIn: 0, tokensOut: 0, costUsd: 0,
     extraCostUsd: 0, baselineCostUsd: 0, latencyMs: 0, output: output, reason: "", error: null, checked: false,
-    checkNote: null, upgradedFrom: null,
+    checkNote: null, upgradedFrom: null, agentId: null, finalAttemptId: null,
   };
 }
 
@@ -124,6 +125,7 @@ async function main() {
     console.log("");
     console.log("--- race, REAL calls ---");
     process.env.MOCK_AI = "false";
+    setConnectedAgents(agentsFromEnv()); // explicit: the keys in this machine's .env
     const real = await runWithReceipt(TASK, BALANCED, {
       onStepDone: (r) => console.log("   done: " + r.stepId + " " + r.status + " on " + (r.model || "-") + " after " + r.latencyMs + "ms"),
     });

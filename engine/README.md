@@ -1,250 +1,102 @@
 # Routing engine
 
-Splits a student's task into steps and sends each step to the cheapest model
-that is good enough for it. Steps that don't depend on each other run in
-parallel, and borderline answers get a quick check. It then returns an honest
-cost receipt: the plan against one call to the strongest model.
+Sharvesh's routing algorithm, with request-local connected-agent adapters, an approval boundary, UI progress, and attributed learning observations.
 
-## Quick start
+## Algorithm preserved
 
-Tested on Node 24.
+The integration does not change `pickModel.ts` or `types.ts`: the quality bars, log-cost scoring, optional token-factor term, best-available fallback, and presets stay as Sharvesh wrote them. Dependency waves, effort selection, budget checks, cross-provider backup selection, borderline equality, and one-redo cascade are retained. A checker UNKNOWN keeps the answer; it is never treated as a verified PASS.
 
+Budget checking is a wave boundary, not a strict total-bill cap. The current wave, planning, and optional comparison/judge can exceed that counter. The teaching-oriented prompts/fallback remain unchanged.
+
+## Install and validate
+
+From `engine/`, using Node 22.23.5 or newer:
+
+```bash
+npm ci
+MOCK_AI=true RUN_REAL=false npm run test:offline
 ```
-npm install
-cp .env.example .env
-```
 
-**Mock mode (no keys, no cost).** In `.env` set `MOCK_AI=true`. Every model
-call returns a fake answer and no key is read. Everyone except Sharvesh and
-Bernard works in mock mode.
+This runs type checking, 16 integration regressions, and the existing picker/cascade/runner/receipt suites without provider calls. Wrapper and splitter suites contain live-provider checks and are not included. Integration tests stub network access. Real connections still need explicit end-to-end verification.
 
-**Real mode.** Set `MOCK_AI=false` and add the keys for the providers listed in
-`PROVIDERS`:
-
-| Key | Provider | Needed for |
-|---|---|---|
-| `GROQ_API_KEY` | Groq (free tier) | the planner, plus the cheap and mid models |
-| `OPENAI_API_KEY` | OpenAI (prepaid) | luna / terra / astra |
-| `GEMINI_API_KEY` | Google (billing on) | hydrogen / neon, and the backup planner |
-
-A provider without a key only breaks calls to that provider. Never commit
-`.env`; it is in `.gitignore`.
-
-## .env settings
-
-| Variable | Default | What it does |
-|---|---|---|
-| `GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY` | none | Provider keys |
-| `PROVIDERS` | `google,openai,groq` | Which providers steps may use (comma-separated). The planner ignores this; see "Known limits" |
-| `FREE_ONLY` | `false` | `true` = only free models (Groq) |
-| `MOCK_AI` | `false` | `true` = fake answers, no API calls, no cost |
-| `MOCK_CHECK_FAIL` | `false` | With `MOCK_AI=true`: every quick check fails, so you can see an upgrade |
-| `MAX_PARALLEL` | `4` | Most steps running at the same time |
-| `TIMEOUT_MS` | `60000` | Each model call is cut off after this |
-| `MAX_BUDGET_USD` | `0.50` | No new wave starts once a run has spent this much |
-| `MAX_DEP_CHARS` | `6000` | How much of each earlier step's output a step is given |
-| `RUN_REAL` | unset | Tests only: `true` makes the mock-by-default tests call real models |
-
-## How teammates use it
-
-Everything is exported from `src/index.ts`.
+## User connections and approval
 
 ```ts
-runTask(task: string, weights: Weights, onStepDone?: (report: StepReport) => void)
-  : Promise<{ plan: Plan; receipt: Receipt }>
+import {
+  prepareTask, executeTask, toOrchestrationPlan,
+  createDispatchAdapter, WEIGHT_PRESETS,
+} from './src/index.js';
 
-callModel(provider: "groq" | "google" | "openai", model: string,
-          systemPrompt: string, userText: string, effort?: "low" | "medium" | "high")
-  : Promise<{ text: string; tokensIn: number; tokensOut: number; latencyMs: number }>
+const prepared = await prepareTask(task, WEIGHT_PRESETS.balanced, {
+  requestId,
+  runId,             // host supplies it when it already owns this execution
+  agents,            // enriched registered connections; no automatic API discovery
+  adapters: {
+    cli: createDispatchAdapter('cli', hostDispatch),
+    local: createDispatchAdapter('local', hostDispatch, 'read-only'),
+    api: createDispatchAdapter('api', hostDispatch),
+  },
+  signal,
+  observer,
+  compareSingleCall: false,
+});
+
+showPlan(toOrchestrationPlan(prepared));
+// Only after the user's approval:
+const result = await executeTask(prepared, { approved: true });
 ```
 
-```ts
-import { runTask, WEIGHT_PRESETS } from "./src/index.js";
+The host functions/values above are supplied by the application, not built-in globals. `createDispatchAdapter` matches the host Dispatch message shape and adds operation-role/read-only hints. The connection layer must enforce read-only planning/checking/comparison/judging; passing a hint alone does not sandbox a CLI. Bernard's connection layer supplies authenticated CLI/local/custom-API execution, scope enforcement, and output review. The engine does not invent a CLI login or a custom API protocol. Adapters may instead implement `Adapter` directly.
 
-const { plan, receipt } = await runTask(
-  "I don't get quadratic factoring. Teach me and quiz me.",
-  WEIGHT_PRESETS.balanced,
-  (report) => console.log(report.stepId, report.status, report.model),
-);
+`fromRegistration(record, details)` enriches a saved registration with model identity/version, capabilities, availability, and enablement. An explicitly empty capability list enables no work. Custom APIs can use an injected adapter without one of the built-in provider names. Without an injected adapter, the built-in API wrapper supports OpenAI, Groq, and Google using private environment configuration; CLI/local defaults remain unavailable. `agentsFromEnv()` is a legacy explicit opt-in, not automatic discovery.
 
-console.log(receipt.engine.answer); // what the student sees
-console.log(receipt.verdict);       // one plain sentence: plan vs one call
-for (const s of plan.steps) console.log(s.id, "needs", s.dependsOn); // arrows
-```
+Preparing calls only the planner and returns incurred planning events. Preview assignments are provisional: dependency outputs can change later picks within the approved candidate pool. Steps, dependencies, weights, and connection metadata are copied/frozen. A prepared handle is in-process and single-use; serializing it is not durable approval/resume. The host owns its approval UI and permissions.
 
-**Weight presets** (`WEIGHT_PRESETS`):
+For a one-call interface use `runTask(task, weights, onStepDone, options)` with `approvePlan` or explicit `executionApproved: true`. Non-mock calls require authorization. High-level calls default comparisons off; `compareSingleCall: true` explicitly enables Sharvesh's receipt experiment. The lower-level `runWithReceipt()` keeps its legacy default and must be wrapped by an authorized caller.
 
-| Preset | quality | cost | speed |
-|---|---|---|---|
-| `cheap` | 0.2 | 0.7 | 0.1 |
-| `balanced` | 0.4 | 0.4 | 0.2 |
-| `best` | 0.8 | 0.1 | 0.1 |
+Connections and adapters are scoped to each asynchronous run, so parallel requests cannot replace one another's candidates. Global setters remain for legacy standalone tests. Production callers should pass explicit agents/adapters; environment credentials are process configuration, not multi-user secret isolation. Connection owners must recheck auth/scope and abort active work on revocation.
 
-You can also pass your own `{ quality, cost, speed }`, meant to add up to 1.
+## Cancellation and uncertain effects
 
-**`plan`:** `steps[]` holds `{ id, type, description, dependsOn, critical,
-difficulty, wave, model, status }`. Steps with the same `wave` ran at the same
-time. `plan` also has `waves`, `note` (what the planner did) and `usedFallback`
-(true if the default plan was used).
+The caller's AbortSignal reaches every adapter/provider request. Cancellation prevents later groups and retries from dispatching. A custom adapter must honor the signal to stop its underlying operation; the engine cannot roll back an external write.
 
-**`receipt`:**
+Adapters declare `effects: 'read-only' | 'may-write'`. Read-only failures follow Sharvesh's existing single-backup policy. A possible write with unknown effect is reported unresolved and never automatically retried. `createDispatchAdapter` defaults conservatively to `may-write`; declare `read-only` only when that is enforced by the connection layer.
 
-| Field | Meaning |
-|---|---|
-| `engine.costUsd` | Planner plus all steps (steps include checks and redos) |
-| `engine.plannerCostUsd`, `engine.stepsCostUsd`, `engine.checkAndRedoCostUsd` | Breakdown |
-| `engine.ms`, `engine.waves`, `engine.stoppedForBudget` | Wall time, waves, whether the budget cap stopped it |
-| `engine.answer` | Final answer. If the last step is a check, it is the output of the steps that check reviewed |
-| `engine.score` | Judge score 1–5, or `null` |
-| `engine.plan`, `engine.steps` | Planned steps (with `dependsOn`) and their `StepReport`s |
-| `single` | `{ model, costUsd, ms, answer, score, error }` for the one-call comparison |
-| `judge` | `{ model, costUsd, note, error }`. Judge cost is not counted in either side |
-| `verdict` | One honest sentence, including when one call was cheaper |
-| `pricesLastChecked` | `"2026-11-27"` |
+## UI and frozen reports
 
-`runTask` always runs the comparison, so a real `runTask` costs about $0.05
-(the one-call side and the judge both use the strongest enabled model).
+Existing StepReport fields keep their meanings. Numeric legacy token fields may still use zero when unavailable; UI/ML must use structured attempt observations for trustworthy usage coverage.
 
-## StepReport: FROZEN
+Additive report fields include agent identity, final attempt identity, final-answer `qualityVerdict`, and `executionOutcome`. A replacement answer is UNKNOWN until it receives its own assessment. `done` means execution returned an answer, not that a reviewer approved it.
 
-> **FROZEN (v1, 2026-11-28).** Bernard's ML checker and Kenneth's UI build on
-> this shape. Fields will not be renamed, removed or change meaning without
-> agreement from Bernard (ML) and Kenneth (UI). New fields may be added, so
-> ignore any you don't know.
+`toOrchestrationPlan()` supplies the shared UI plan shape with stable agent IDs. Observation events include queued/running/terminal progress without prompts or output text. The host maps them into its UI states and handles permission/question/workspace workflows. Per-step terminal progress is emitted when that step completes, although legacy callbacks retain group ordering.
 
-`onStepDone(report)` fires once per step, as soon as that step finishes. Steps
-that never ran are reported at the end.
+## Measurements
 
-| Field | Type | Meaning |
-|---|---|---|
-| `stepId` | `string` | `"s1"`, `"s2"`, … |
-| `type` | `"summarize" \| "research" \| "write" \| "code" \| "plan" \| "check"` | Step type |
-| `description` | `string` | What the step was asked to do |
-| `status` | `"done" \| "failed"` | Outcome |
-| `wave` | `number` | Parallel wave it ran in. `0` = never ran |
-| `provider` | `"groq" \| "google" \| "openai" \| null` | Provider of the final model |
-| `model` | `string \| null` | Model that produced the final output |
-| `firstChoice` | `string \| null` | What the picker chose first. Differs from `model` after a retry or upgrade |
-| `retried` | `boolean` | The first model errored and a backup was used |
-| `effort` | `"low" \| "medium" \| "high" \| null` | Effort sent to the model |
-| `freeTier` | `boolean` | Final model is on a free tier (Groq). Cost is still shown at list price |
-| `needed` | `number` | Quality bar for this step, 1–5 |
-| `quality` | `number` | Table quality of `model` for this step type, 1–5 |
-| `metBar` | `boolean` | `false` = no switched-on model was good enough |
-| `tokensIn` | `number` | Input tokens of the call that produced `output` |
-| `tokensOut` | `number` | Output tokens of that call, including thinking tokens |
-| `costUsd` | `number` | Everything the step spent: answer, check and redo |
-| `extraCostUsd` | `number` | The part of `costUsd` spent on the check and any discarded answer |
-| `baselineCostUsd` | `number` | The final answer's tokens at the baseline model's prices |
-| `latencyMs` | `number` | Wall time for the step, including check and redo |
-| `output` | `string` | The step's text (`""` if failed) |
-| `reason` | `string` | Plain-language "why this model". Show it in the UI |
-| `error` | `string \| null` | Why it failed, e.g. `"not run: needs s1, which failed"` |
-| `checked` | `boolean` | The answer got a quick check |
-| `checkNote` | `string \| null` | What the checker said |
-| `upgradedFrom` | `string \| null` | Model whose answer failed the check and was replaced |
+Each attempt includes run/request/invocation/attempt/event IDs, role, agent/model/version, nullable usage, provenance, latency, effect state, and available pre-dispatch context metadata. Retry attempts retain their logical invocation ID; a checker and an upgrade have their own logical calls. Telemetry redelivery retains event IDs.
 
-## How it decides
+Provider usage missing at the SDK boundary stays null in events. Partial counts remain available, and estimates are counted separately from provider-reported totals. Subscription/local calls have unknown per-call dollar valuation rather than an invented billed zero.
 
-Full worked examples will go in `ALGORITHM.md`; it hasn't been written yet.
+Use `receipt.measurements` for coverage-aware engine versus total-experiment valuation and tokens. Its configured-rate valuation is not confirmed billing. Legacy receipt numbers retain their historical interpretation; do not infer complete costs from final-answer tokens or compare mixed scopes.
 
-1. **Plan** (`src/splitter.ts`): one call turns the task into 1–6 typed steps.
-   The planners are `qwen/qwen3.8-27b` (Groq), then `gemini-4-hydrogen` as
-   backup. If neither gives a usable plan, the default plan is used:
-   summarize → (explain + quiz in parallel) → critical check. Replies are
-   validated: unknown types and duplicate ids are dropped, difficulty is
-   clamped to 1–3, missing or self dependencies are removed and loops are
-   rejected.
-2. **Quality bar** (`src/pickModel.ts`):
-   `needed = minQuality[type] + (difficulty − 2)`, plus 1 if the quality
-   weight is above 0.6. A critical step needs 5. The result is clamped to 1–5.
-   `minQuality` is summarize 3, research 4, write 4, code 4, plan 3, check 4.
-3. **Filter:** keep the enabled models with `quality[type] >= needed`. If none
-   qualify, use the best enabled model and say so (`metBar: false`).
-4. **Score:** `wQuality·(q/5) + wCost·costScore + wSpeed·(speed/5)`, and the
-   highest wins. `costScore` is 1 for the cheapest model that qualifies and 0
-   for the dearest, on a log scale in between, so twice the price costs the
-   same points at any price level.
-5. **Waves** (`src/runPlan.ts`): a step is ready when all its `dependsOn` are
-   done. Ready steps run together in groups of `MAX_PARALLEL`. No new wave
-   starts once `MAX_BUDGET_USD` is spent. Effort is `low` for difficulty 1 and
-   `medium` otherwise.
-6. **Backup:** if a call errors, the step retries once. The backup is the
-   cheapest model at least as good, **taken from a different provider first**,
-   because outages, rate limits and empty accounts hit a whole provider. If
-   none is as good, the best remaining model is used.
-7. **Cascade** (`src/cascade.ts`): if the chosen model only just meets the bar
-   (`quality == needed`, and the step isn't a check), the answer is checked.
-   The free rules come first (empty, or under 40 characters). Then the cheapest
-   enabled model replies PASS or FAIL. On FAIL the step is redone once on the
-   cheapest better model. If the checker errors, the answer is kept.
-8. **Receipt** (`src/receipt.ts`): the plan races one call to the strongest
-   enabled model, run at the same time. The judge (also the strongest model)
-   sees both answers in random order and scores each 1–5.
+Output-token estimates are not enforced generation caps: `features.requestedOutputTokens` remains null. The offline predictor's stricter training schema cannot be populated automatically until that feature mapping, task family, model/checker versions, and dataset coverage are supplied. No probability-to-quality conversion or live ML activation occurs here.
 
-## Models
+## Python learning bridge and private storage
 
-Prices are USD per 1M tokens, checked 2026-11-27 (`src/models.ts`).
+`createLearningObserver(writeCommand)` translates genuine attributed PASS/FAIL checks into the existing Python learner's strict `observe` JSON command shape. It skips mock/UNKNOWN checks and missing model/checker versions. Seed explicit model/version/step keys through the learner before observations. The connection owner supplies transport to `python -m quorum_learning`; the engine never launches a hidden process. Deduplication stays in Python.
 
-| Model | Provider | In | Out | Speed (1–5) | Free |
-|---|---|---|---|---|---|
-| `openai/gpt-oss-20b` | groq | 0.075 | 0.30 | 5 | yes |
-| `openai/gpt-oss-120b` | groq | 0.15 | 0.60 | 5 | yes |
-| `qwen/qwen3.8-27b` | groq | 0.80 | 4.00 | 4 | yes |
-| `gemini-4-hydrogen` | google | 1.50 | 7.50 | 2 | no |
-| `gemini-4-neon` | google | 3.00 | 15.00 | 3 | no |
-| `gpt-6-luna` | openai | 0.10 | 0.50 | 4 | no |
-| `gpt-6.1-terra` | openai | 1.00 | 5.00 | 2 | no |
-| `gpt-6.2-astra` | openai | 8.00 | 40.00 | 1 | no |
+`jsonlFileSink(path)` writes serialized, ordered observations with mode 0600 and rejects symlink files. Use an ignored private path such as `.local/data/learning/engine-events.jsonl`; the function does not verify Git ignore configuration. Never store real prompts, outputs, endpoint configuration, paths, credentials, or raw provider errors in observations.
 
-**Groq: free tier, priced at list price, so savings are understated.**
-`gpt-6.2-astra` is the price baseline. Hydrogen's speed was lowered from 5 to
-2 after measuring 4.5 s typical latency, with spikes of 36–60+ s.
+Observer and async step-callback failures cannot reject execution. Delivery is bounded to 128 in-flight operations, completion waits up to one second, and `observationDelivery` reports failures, drops, and pending operations. A timeout or dropped event means telemetry is incomplete, not successful persistence. A stuck external sink may retain its own work; use bounded sink implementations.
 
-## Tests
+Quality snapshots remain shadow-only. Fractional EMA checking semantics and model-version coverage require agreement before live loading. The JSONL sink logs observations; it does not itself retrain models.
 
-| Command | Checks | Calls real models? |
-|---|---|---|
-| `npm run test:wrapper` | `callModel`: mock, unknown provider, one real call per provider, timeout | yes, tiny |
-| `npm run test:pick` | quality bar, filter, score, fallback, cost maths; Cheap/Balanced/Best give different plans | no |
-| `npm run test:split` | JSON extraction and validation, loops, the default plan, both planners failing; 3 real plans | yes, Groq |
-| `npm run test:run` | ready steps, inputs, backup rule, waves, budget stop, failures | mock; `RUN_REAL=true` for real |
-| `npm run test:cascade` | borderline rule, free checks, upgrade choice, an upgrade with `MOCK_CHECK_FAIL` | mock; `RUN_REAL=true` adds 2 Groq checks |
-| `npm run test:receipt` | verdict wording, engine answer, the full race | mock; `RUN_REAL=true` for real (~$0.05) |
+## Ownership and remaining integration
 
-## Troubleshooting
+- **Sharvesh:** owns all algorithm decisions; retained source remains authoritative.
+- **Bernard:** supplies real connection adapters, host approval/control wiring, context, and persistence.
+- **Justin:** supplies permissions, reviewed output, learning locks, and assessed-work sessions.
+- **Kenneth:** connects the plan/progress/measurement interfaces to UI controls and states.
+- **Mars:** supplies camera controls and approved context, not grading decisions.
+- **Codex:** consumes attributed observations and evaluates learning candidates in shadow mode.
 
-| Symptom | Cause / fix |
-|---|---|
-| `429 You have no credits remaining` (OpenAI) | The account or project has $0. Add credit, and check that the key belongs to the project that holds the credit |
-| `402 Your prepayment credits are depleted` (Gemini) | Gemini billing is empty. Top it up, or remove `google` from `PROVIDERS`. The planner falls back to Groq anyway |
-| `AbortError` / `Request was aborted` | The call took longer than `TIMEOUT_MS`. Hydrogen spikes to 36–60+ s, so raise `TIMEOUT_MS` or keep it on the backup path |
-| `No models are switched on` | `PROVIDERS` is empty or misspelled, or `FREE_ONLY=true` with Groq left out |
-| `429 Rate limit reached` (Groq) | The free tier allows about 8,000 tokens per minute per model. Lower `MAX_PARALLEL`, wait about a minute, and don't run `test:split` twice in a row |
-| Every task gets the default plan | Both planners failed. Check the Groq key; `plan.note` says why |
-
-## Status and known limits
-
-**Done:** wrapper (3 providers), model table, picker, splitter with backup
-planner, parallel runner, cascade, receipt, `runTask` entry point. All test
-suites pass.
-
-**Pending**
-- Justin's ethics text. `ETHICS_RULES` in `src/prompts.ts` is a placeholder,
-  and it is the only place to edit.
-- `ALGORITHM.md`.
-- Gemini billing. Until it's fixed, `.env` runs on `PROVIDERS=openai,groq`.
-
-**Honest limits**
-- Quality scores are starting estimates from benchmarks until Bernard's checker
-  updates them.
-- Tokens are estimated as characters ÷ 4 when choosing a model. Real token
-  counts are used for the costs in reports.
-- The planner ignores `PROVIDERS`; it always tries Groq qwen, then Gemini
-  hydrogen.
-- With Gemini off, only astra reaches quality 5, so critical checks use astra
-  (about $0.045 each).
-- The quick checker and the judge are models from the same table, so they
-  aren't independent of the engine.
-- `tokensIn`/`tokensOut` cover only the call that produced the final answer,
-  not retries or checks. `costUsd` covers everything.
+Shared document versioning, external document connectors, PDF/Word rendering, question/permission UI, camera integration, and deployment are separate services; this engine change does not implement them. See [WALKTHROUGH.md](WALKTHROUGH.md) for function-level explanations with Python/Racket parallels.
