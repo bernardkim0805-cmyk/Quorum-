@@ -282,3 +282,52 @@ export const SAMPLE_PROJECTS: SeedProject[] = [
 export function startProjectRun(seed: SeedProject, view: UIOrchestrationView): MockRun {
   return run(seed.request, view, seed.plan.workItems, seed.guard, seed.plan.rationale, 0)
 }
+
+// ---------- project files ----------
+
+/**
+ * A file attached to a project. Same core fields as `RequestContext.files` on main's integration host
+ * (refId, mimeType, byteCount) plus what the list shows. The UI never reads file contents or paths.
+ */
+export interface ProjectFile {
+  refId: string
+  name: string
+  mimeType: string
+  byteCount: number
+  addedAt: string
+  /** Captured by VoiceOS with a request, or added by hand from the sidebar. */
+  source: 'voiceos' | 'added'
+}
+
+const file = (refId: string, name: string, mimeType: string, byteCount: number, minutes: number, source: ProjectFile['source'] = 'voiceos'): ProjectFile => ({
+  refId,
+  name,
+  mimeType,
+  byteCount,
+  addedAt: ago(minutes),
+  source,
+})
+
+/** Sample files for the example projects. Names and sizes are made up. */
+export const SAMPLE_FILES: Record<string, ProjectFile[]> = {
+  sample: [
+    file('f-brief', 'Assignment 3 brief.pdf', 'application/pdf', 248_000, 14),
+    file('f-starter', 'starter-code.zip', 'application/zip', 1_420_000, 14),
+    file('f-wire', 'editor-wireframe.png', 'image/png', 386_000, 40, 'added'),
+    file('f-rubric', 'Marking rubric.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 61_000, 60 * 3, 'added'),
+  ],
+  lab: [
+    file('f-data', 'pendulum-trials.csv', 'text/csv', 9_400, 26 * 60),
+    file('f-handout', 'Lab 4 handout.pdf', 'application/pdf', 512_000, 27 * 60, 'added'),
+    file('f-setup', 'setup-photo.jpg', 'image/jpeg', 2_100_000, 27 * 60, 'added'),
+  ],
+  cards: [
+    file('f-deck', 'bio-unit2-terms.csv', 'text/csv', 18_200, 2 * 24 * 60),
+    file('f-notes', 'Cell biology notes.md', 'text/markdown', 12_800, 2 * 24 * 60, 'added'),
+  ],
+  folio: [
+    file('f-cv', 'Resume 2026.pdf', 'application/pdf', 140_000, 6 * 24 * 60, 'added'),
+    file('f-shots', 'project-screenshots.zip', 'application/zip', 6_800_000, 6 * 24 * 60, 'added'),
+    file('f-about', 'about-me.txt', 'text/plain', 1_900, 6 * 24 * 60),
+  ],
+}

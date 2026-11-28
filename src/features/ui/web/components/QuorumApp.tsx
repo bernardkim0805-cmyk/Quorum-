@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { OrchestrationPlan, UserRequest } from '../../../../types'
 import type { UIOrchestrationView, UIRequestInput } from '../../contracts'
 import { createUIIntegration } from '../../integration'
-import { AGENTS, SAMPLE_PROJECTS, startMockOrchestrator, startProjectRun, type MockRun } from '@/lib/mock'
+import { AGENTS, SAMPLE_FILES, SAMPLE_PROJECTS, startMockOrchestrator, startProjectRun, type MockRun, type ProjectFile } from '@/lib/mock'
 import { PROJECT_ID, buildAgentBodies, colourFor, isSettled, progressOf, titleFor } from '@/lib/galaxy'
 import { NO_GUARDRAILS, checkQuiz, type Guardrails } from '@/lib/justin'
 import { REGISTRATIONS, presetFor, requiresConsent, type StepMeta } from '@/lib/bernard'
@@ -74,6 +74,7 @@ export default function QuorumApp() {
   const [projects, setProjects] = useState<Project[]>(SEEDED)
   const [activeId, setActiveId] = useState<string>(SEEDED[0].id)
   const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [files, setFiles] = useState<Record<string, ProjectFile[]>>(SAMPLE_FILES)
   const [error, setError] = useState<string | null>(null)
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const [explored, setExplored] = useState(false)
@@ -157,6 +158,27 @@ export default function QuorumApp() {
   const { request, plan, guard, steps } = active
   const summaries = useMemo(() => projects.map(summarise), [projects])
 
+  // Added files are only listed: name, type and size. Contents stay on the student's computer.
+  const addFiles = useCallback(
+    (list: FileList) => {
+      const now = new Date().toISOString()
+      const added: ProjectFile[] = Array.from(list).map((f) => ({
+        refId: crypto.randomUUID(),
+        name: f.name,
+        mimeType: f.type || 'application/octet-stream',
+        byteCount: f.size,
+        addedAt: now,
+        source: 'added',
+      }))
+      setFiles((all) => ({ ...all, [activeId]: [...added, ...(all[activeId] ?? [])] }))
+    },
+    [activeId],
+  )
+  const removeFile = useCallback(
+    (refId: string) => setFiles((all) => ({ ...all, [activeId]: (all[activeId] ?? []).filter((f) => f.refId !== refId) })),
+    [activeId],
+  )
+
   const selectProject = useCallback((id: string) => {
     setActiveId(id)
     setFocusedId(null)
@@ -236,6 +258,9 @@ export default function QuorumApp() {
           activeId={activeId}
           onSelect={selectProject}
           onNew={newProject}
+          files={files[activeId] ?? []}
+          onAddFiles={addFiles}
+          onRemoveFile={removeFile}
         />
 
         {/* No visible title: the sidebar names the project. Screen readers still get one. */}

@@ -1,7 +1,8 @@
 'use client'
 
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ProjectFile } from '@/lib/mock'
 import LockIcon from './LockIcon'
 
 export interface ProjectSummary {
@@ -41,6 +42,37 @@ function SearchIcon({ className = '' }: { className?: string }) {
   )
 }
 
+function FileIcon({ mimeType, className = '' }: { mimeType: string; className?: string }) {
+  const kind = mimeType.startsWith('image/')
+    ? 'image'
+    : mimeType.includes('zip')
+      ? 'zip'
+      : mimeType.includes('csv') || mimeType.includes('sheet')
+        ? 'sheet'
+        : 'doc'
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" className={className} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 1.75h5l3 3v9.5H4z" />
+      <path d="M9 1.75v3h3" />
+      {kind === 'image' && <path d="m5.5 12 2-2.2 1.4 1.4 1-1 1.1 1.8" />}
+      {kind === 'zip' && <path d="M7 6v1M7 8v1M7 10v1.5" />}
+      {kind === 'sheet' && <path d="M5.5 8.5h5M5.5 10.5h5M8 7v5" />}
+      {kind === 'doc' && <path d="M5.75 8h4.5M5.75 10h4.5M5.75 12h3" />}
+    </svg>
+  )
+}
+
+const KIND_LABEL = (f: ProjectFile) => {
+  const ext = f.name.includes('.') ? f.name.split('.').pop()!.toUpperCase() : ''
+  return ext.length && ext.length <= 4 ? ext : f.mimeType.split('/')[1]?.toUpperCase() ?? 'FILE'
+}
+
+function size(bytes: number) {
+  if (bytes < 1000) return `${bytes} B`
+  if (bytes < 1_000_000) return `${Math.round(bytes / 1000)} KB`
+  return `${(bytes / 1_000_000).toFixed(1)} MB`
+}
+
 const TONE: Record<ProjectSummary['tone'], string> = {
   working: 'text-acc',
   yours: 'text-gate-ink',
@@ -66,6 +98,9 @@ export default function Sidebar({
   activeId,
   onSelect,
   onNew,
+  files,
+  onAddFiles,
+  onRemoveFile,
 }: {
   open: boolean
   onToggle: () => void
@@ -73,8 +108,13 @@ export default function Sidebar({
   activeId: string | null
   onSelect: (id: string) => void
   onNew: () => void
+  /** Files attached to the open project. */
+  files: ProjectFile[]
+  onAddFiles: (files: FileList) => void
+  onRemoveFile: (refId: string) => void
 }) {
   const [query, setQuery] = useState('')
+  const picker = useRef<HTMLInputElement>(null)
   // The clock is read only in the browser, after mount, so the server render stays stable.
   const [now, setNow] = useState<number | null>(null)
   useEffect(() => {
@@ -155,7 +195,7 @@ export default function Sidebar({
             </label>
 
             <div className="mt-3 px-3 pb-1 text-[12px] font-medium text-dim">Projects</div>
-            <ul className="-mx-1 flex-1 space-y-0.5 overflow-y-auto px-1">
+            <ul className="-mx-1 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-1">
               {shown.map((p) => {
                 const active = p.id === activeId
                 return (
@@ -188,6 +228,58 @@ export default function Sidebar({
               })}
               {shown.length === 0 && <li className="px-3 py-2 text-[13px] text-dim">No projects match “{query}”.</li>}
             </ul>
+
+            <section aria-label="Project files" className="mt-2 flex max-h-[42%] min-h-0 flex-col border-t border-white/70 pt-2">
+              <div className="flex items-center justify-between px-3 pb-1">
+                <span className="text-[12px] font-medium text-dim">Files</span>
+                <button
+                  type="button"
+                  onClick={() => picker.current?.click()}
+                  className="flex min-h-8 cursor-pointer items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-acc transition-colors hover:bg-white/60 focus-visible:outline-2 focus-visible:outline-acc"
+                >
+                  <PlusIcon className="size-3" />
+                  Add files
+                </button>
+                <input
+                  ref={picker}
+                  type="file"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    if (e.target.files?.length) onAddFiles(e.target.files)
+                    e.target.value = '' // let the same file be picked again
+                  }}
+                />
+              </div>
+              <ul className="-mx-1 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-1">
+                {files.map((f) => (
+                  <li key={f.refId} className="group flex items-center gap-2.5 rounded-xl px-3 py-2 transition-colors hover:bg-white/45">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/80 text-dim shadow-[inset_0_1px_0_rgba(255,255,255,1),0_1px_2px_rgba(14,21,38,.06)]">
+                      <FileIcon mimeType={f.mimeType} className="size-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-medium text-ink">{f.name}</span>
+                      <span className="block truncate text-[11px] text-dim tabular-nums">
+                        {KIND_LABEL(f)} · {size(f.byteCount)}
+                        {now !== null && ` · ${when(f.addedAt, now)}`}
+                        {f.source === 'voiceos' && ' · from VoiceOS'}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveFile(f.refId)}
+                      aria-label={`Remove ${f.name}`}
+                      className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg text-dim opacity-0 transition hover:bg-white/70 hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-acc group-hover:opacity-100"
+                    >
+                      <svg viewBox="0 0 16 16" aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                        <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+                      </svg>
+                    </button>
+                  </li>
+                ))}
+                {files.length === 0 && <li className="px-3 py-2 text-[13px] text-dim">No files yet. Add some, or attach them when you ask VoiceOS.</li>}
+              </ul>
+            </section>
 
           </motion.nav>
         )}
