@@ -1,0 +1,35 @@
+appId: com.quorum.desktop
+productName: Quorum
+directories:
+  app: desktop
+  output: release
+files:
+  - main.cjs
+  - package.json
+extraResources:
+  - from: desktop/.stage/server
+    to: server
+asar: true
+artifactName: Quorum-${version}-${arch}.${ext}
+mac:
+  category: public.app-category.productivity
+  icon: desktop/.stage/icon.png
+  identity: null
+  target:
+    - target: dmg
+      arch: [arm64]
+    - target: zip
+      arch: [arm64]
+  extendInfo:
+    NSCameraUsageDescription: Quorum uses the camera only when you enable capture.
+    NSMicrophoneUsageDescription: Quorum uses the microphone only when you enable voice input.
+dmg:
+  title: Quorum
+  contents:
+    - x: 150
+      y: 180
+      type: file
+    - x: 430
+      y: 180
+      type: link
+      path: /Applications

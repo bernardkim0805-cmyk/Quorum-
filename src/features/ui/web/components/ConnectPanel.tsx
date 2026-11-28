@@ -11,6 +11,7 @@ import {
   type AccessMode,
   type ConnectOption,
 } from '@/lib/bernard'
+import { IS_DESKTOP } from '@/lib/desktop-client'
 import { colourFor } from '@/lib/galaxy'
 import type { DetectionSummary } from '@/lib/detect'
 
@@ -57,7 +58,7 @@ export default function ConnectPanel({
   /** Pre-select a provider, e.g. when fixing an agent that can't connect. */
   initialKey?: string | null
   onClose: () => void
-  onConnect: (option: ConnectOption, mode: AccessMode, localModel?: string) => string
+  onConnect: (option: ConnectOption, mode: AccessMode, localModel?: string, apiKey?: string) => string | Promise<string>
   /** Bumped whenever the registry changes, so the connected list re-reads it. */
   version: number
   /** What the last scan of this computer found (null when using the sample agents). */
@@ -70,6 +71,8 @@ export default function ConnectPanel({
   const [mode, setMode] = useState<AccessMode | null>(null)
   const [localModel, setLocalModel] = useState('llama3.2')
   const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+  const [consent, setConsent] = useState(false)
   const [done, setDone] = useState<string | null>(null)
   const keyRef = useRef<HTMLInputElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -80,7 +83,8 @@ export default function ConnectPanel({
     if (!open) return
     const pre = CONNECT_OPTIONS.find((o) => o.key === initialKey) ?? null
     setChoice(pre)
-    setMode(pre?.modes[0] ?? null)
+    setMode(pre ? (IS_DESKTOP ? pre.provider === 'local-model' ? 'local-model' : 'api-key' : pre.modes[0]) : null)
+    setLocalModel(pre?.provider === 'local-model' ? 'llama3.2' : '')
     setError(null)
     setDone(null)
     heading.current?.focus({ preventScroll: true })
@@ -88,12 +92,14 @@ export default function ConnectPanel({
 
   function pick(o: ConnectOption) {
     setChoice(o)
-    setMode(o.modes[0])
+    setMode(IS_DESKTOP ? (o.provider === 'local-model' ? 'local-model' : 'api-key') : o.modes[0])
+    setLocalModel(o.provider === 'local-model' ? 'llama3.2' : '')
+    setConsent(false)
     setError(null)
     setDone(null)
   }
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault()
     if (!choice || !mode) return
     if (mode === 'api-key') {
@@ -107,11 +113,15 @@ export default function ConnectPanel({
       setError('Enter the name of a model you have in Ollama, like llama3.2.')
       return
     }
-    const name = onConnect(choice, mode, localModel)
+    if (IS_DESKTOP && mode === 'api-key' && (!consent || !localModel.trim())) { setError('Enter the provider model ID and acknowledge API usage.'); return }
+    setPending(true)
+    try {
+    const name = await onConnect(choice, mode, localModel, keyRef.current?.value.trim())
     // The key is never kept: clear the field as soon as it's been handed over.
     if (keyRef.current) keyRef.current.value = ''
     setError(null)
     setDone(`${name} is connected.`)
+    } catch (e) { setError(e instanceof Error ? e.message : 'Connection failed.') } finally { setPending(false) }
   }
 
   const connected = REGISTERED.slice()
@@ -205,7 +215,7 @@ export default function ConnectPanel({
                   <fieldset className="mt-4">
                     <legend className="text-[13px] font-medium text-ink">How should Quorum reach it?</legend>
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      {choice.modes.map((m) => (
+                      {choice.modes.filter((m) => !IS_DESKTOP || m === 'api-key' || m === 'local-model').map((m) => (
                         <button
                           key={m}
                           type="button"
@@ -243,8 +253,8 @@ export default function ConnectPanel({
                   </Field>
                 )}
 
-                {mode === 'local-model' && (
-                  <Field id={modelId} label="Model name" help="Any model you’ve pulled in Ollama.">
+                {(mode === 'local-model' || IS_DESKTOP && mode === 'api-key') && (
+                  <Field id={modelId} label="Model name" help={mode === 'local-model' ? "Any model you’ve pulled in Ollama." : "The exact model ID from your API provider."}>
                     <input
                       id={modelId}
                       value={localModel}
@@ -262,6 +272,8 @@ export default function ConnectPanel({
                   </p>
                 )}
 
+                {IS_DESKTOP && mode === 'api-key' && <label className="mt-3 flex gap-2 text-xs"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I authorize API usage when I launch a request, including planning. The key stays in private local settings.</label>}
+                {IS_DESKTOP && <p className="mt-2 text-xs text-dim">Desktop beta supports API and local-model runs. CLI tools can be detected; CLI execution and VoiceOS setup are pending.</p>}
                 {error && (
                   <p id={`${keyId}-err`} role="alert" className="mt-2 text-[13px] font-medium text-error">
                     {error}
@@ -274,7 +286,7 @@ export default function ConnectPanel({
                 )}
 
                 <button
-                  type="submit"
+                  type="submit" disabled={pending}
                   className="mt-4 min-h-11 w-full cursor-pointer rounded-xl bg-acc text-sm font-semibold text-surface transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
                 >
                   Connect {choice.label}

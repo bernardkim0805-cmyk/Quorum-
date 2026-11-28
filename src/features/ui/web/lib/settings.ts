@@ -5,8 +5,8 @@ import type { Preference } from '../../../../types'
 
 /** The signed-in account. Placeholder until accounts exist. */
 export const ACCOUNT = {
-  name: 'Kenneth',
-  email: 'kenneth@example.com',
+  name: process.env.NEXT_PUBLIC_QUORUM_DESKTOP === '1' ? 'Local workspace' : 'Kenneth',
+  email: process.env.NEXT_PUBLIC_QUORUM_DESKTOP === '1' ? 'Stored on this computer' : 'kenneth@example.com',
 }
 
 export type ThemeChoice = 'system' | 'light' | 'dark'
@@ -32,7 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultPreference: 'balanced',
   defaultMaxAgents: 4,
   notifyWhenDone: true,
-  defaultHeadmaster: 'voiceos',
+  defaultHeadmaster: process.env.NEXT_PUBLIC_QUORUM_DESKTOP === '1' ? 'quorum' : 'voiceos',
   detectAgents: true,
 }
 

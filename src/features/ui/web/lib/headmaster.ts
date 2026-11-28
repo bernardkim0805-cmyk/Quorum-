@@ -18,6 +18,7 @@ export interface Headmaster {
 }
 
 export function headmasterFor(id: string): Headmaster {
+  if (process.env.NEXT_PUBLIC_QUORUM_DESKTOP === '1') return { id: 'quorum', name: 'Quorum', colour: VOICEOS_COLOUR, isVoiceOS: false, logo: { key: '', initials: 'Q', colour: VOICEOS_COLOUR } }
   const reg = REGISTRATIONS[id]
   if (id === VOICEOS_ID || !reg) return { id: VOICEOS_ID, name: 'VoiceOS', colour: VOICEOS_COLOUR, isVoiceOS: true, logo: null }
   const name = displayName(reg)
@@ -30,6 +31,7 @@ export function headmasterFor(id: string): Headmaster {
  * adapter with conversational and tool support; until registration reports that, every connected agent is offered.
  */
 export function headmasterOptions(): Array<{ id: string; name: string; available: boolean }> {
+  if (process.env.NEXT_PUBLIC_QUORUM_DESKTOP === '1') return [{ id: 'quorum', name: 'Quorum', available: true }]
   return [
     { id: VOICEOS_ID, name: 'VoiceOS', available: true },
     ...REGISTERED.map((a) => ({ id: a.agentId, name: displayName(a), available: !CONNECTION_PROBLEMS.has(a.agentId) })),

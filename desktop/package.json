@@ -1,0 +1,9 @@
+{
+  "name": "quorum-desktop",
+  "productName": "Quorum",
+  "version": "0.1.0",
+  "description": "Your connected AI agents, working together in a private desktop workspace.",
+  "author": "Quorum team",
+  "license": "UNLICENSED",
+  "main": "main.cjs"
+}

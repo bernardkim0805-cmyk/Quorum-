@@ -9,13 +9,21 @@
     "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
     "quorum": "node --experimental-strip-types --no-warnings scripts/quorum.mjs",
     "demo": "node --experimental-strip-types --no-warnings scripts/demo.mjs",
-    "download": "rm -f quorum-contracts.zip && zip -r quorum-contracts.zip README.md package.json package-lock.json tsconfig.json .gitignore .env.example config/connections.example.json docs src scripts engine services/learning -x '**/.DS_Store' '.env.local' '*/.env*' '.local/*' '*/.local/*' '*.local' '*.local.*' 'secrets/*' '*/secrets/*' 'credentials/*' '*/credentials/*' '*.pem' '*.key' 'data/*' '*/data/*' 'artifacts/*' '*/artifacts/*' '*/node_modules/*' '*/dist/*' '*/.venv/*' '*/__pycache__/*' '*.pyc' '*.egg-info/*' '*.sqlite3*' '*.log'",
+    "download": "rm -f quorum-contracts.zip && zip -r quorum-contracts.zip README.md package.json package-lock.json tsconfig.json .gitignore .env.example config/connections.example.json docs src scripts test desktop engine services/learning -x '**/.DS_Store' '.env.local' '*/.env*' '.local/*' '*/.local/*' '*.local' '*.local.*' 'secrets/*' '*/secrets/*' 'credentials/*' '*/credentials/*' '*.pem' '*.key' 'data/*' '*/data/*' 'artifacts/*' '*/artifacts/*' '*/node_modules/*' '*/dist/*' '*/.venv/*' '*/__pycache__/*' '*.pyc' '*.egg-info/*' '*.sqlite3*' '*.log' '*/.next/*' '*/.stage/*'",
     "camera": "node scripts/camera-server.mjs",
     "camera:assets": "node scripts/camera-assets.mjs",
-    "test:camera": "node --test test/camera.test.mjs"
+    "test:camera": "node --test test/camera.test.mjs",
+    "desktop:setup": "npm ci && npm ci --prefix engine && npm ci --prefix src/features/ui/web",
+    "desktop:build": "node scripts/desktop-build.mjs",
+    "desktop:dev": "electron desktop",
+    "desktop:package": "npm run desktop:build && electron-builder --config desktop/electron-builder.yml --mac --arm64 --publish never",
+    "desktop:smoke": "node scripts/desktop-smoke.mjs"
   },
   "devDependencies": {
-    "typescript": "latest",
-    "@types/node": "^22.20.7"
+    "@types/node": "^22.20.7",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.65.1",
+    "typescript": "latest"
   }
 }

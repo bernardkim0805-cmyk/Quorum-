@@ -88,6 +88,7 @@ export interface RunTaskOptions {
   requestId?: string;
   runId?: string; // supplied by the host when it already owns the run
   signal?: AbortSignal;
+  maxParallelAgents?: number;
   executionApproved?: boolean; // explicit prior authorization from the host
   approvePlan?: (plan: PreparedTask) => boolean | Promise<boolean>;
 }
@@ -151,12 +152,13 @@ function environmentFor(options: RunTaskOptions): RunEnvironment {
 }
 
 export async function prepareTask(task: string, weights: Weights, options: RunTaskOptions = {}): Promise<PreparedTask> {
+  if (options.maxParallelAgents !== undefined && (!Number.isSafeInteger(options.maxParallelAgents) || options.maxParallelAgents < 1 || options.maxParallelAgents > 32)) throw new Error("Invalid parallel agent limit");
   if (!task.trim()) throw new Error("A task is required");
   const copiedWeights = { ...weights };
   const values = [weights.quality, weights.cost, weights.speed, weights.tokens ?? 0];
   if (values.some((n) => !Number.isFinite(n) || n < 0 || n > 1) || values.reduce((a, b) => a + b, 0) <= 0) throw new Error("Invalid routing weights");
   const environment = environmentFor(options);
-  const ctx = newRunContext({ runId: options.runId, requestId: options.requestId, signal: options.signal, observer: options.observer, shadow: options.shadowSnapshot });
+  const ctx = newRunContext({ runId: options.runId, requestId: options.requestId, signal: options.signal, maxParallelAgents: options.maxParallelAgents, observer: options.observer, shadow: options.shadowSnapshot });
   return withEnvironment(environment, async () => {
     try {
       if (ctx.signal.aborted) throw new Error("Planning cancelled");

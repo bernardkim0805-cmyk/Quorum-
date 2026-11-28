@@ -28,3 +28,7 @@ __pycache__/
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
+
+# Native app build output and installer artifacts.
+release/
+desktop/.stage/

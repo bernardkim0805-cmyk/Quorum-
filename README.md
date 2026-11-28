@@ -1,5 +1,8 @@
 # Quorum
 
+**Desktop beta:** a self-contained Apple Silicon Mac app can now be built with `npm run desktop:setup` and `npm run desktop:package`. It supports real typed API/local-model workspace runs, plan approval, progress, and Markdown output. See [install/build instructions](desktop/README.md) and the [desktop function walkthrough](desktop/WALKTHROUGH.md). VoiceOS, camera UI, assessed Learning mode, full document editing/export, and live ML activation are not enabled in this beta.
+
+
 Quorum coordinates several AI agents on one piece of work. You describe what you want, by voice or text, and set how much to favour efficiency or quality. Quorum's routing engine splits the work into steps and assigns each one to a connected agent. After you approve the plan, the agents work on one shared deliverable through reviewed changes, and you open, export, or keep working on the result.
 
 This repository holds the shared contracts, the integration host that connects the parts, and per-feature work on separate branches.

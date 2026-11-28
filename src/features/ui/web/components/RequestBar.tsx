@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { Preference } from '../../../../types'
 import type { UIRequestDraft } from '../../integration'
+import { IS_DESKTOP } from '@/lib/desktop-client'
 import { presetFor, tradeoffFor, weightsLabel } from '@/lib/bernard'
 
 // Sharvesh's routing presets (Best / Balanced / Cheap), mapped onto the shared contract's preference values.
@@ -65,7 +66,7 @@ export default function RequestBar({
           id="pref"
           value={preference}
           onChange={(e) => setPreference(e.target.value as Preference)}
-        title={`${presetFor(preference)}: ${weightsLabel(presetFor(preference))}`}
+        title={IS_DESKTOP ? `${tradeoffFor(presetFor(preference)).qualityPercent}% quality / ${tradeoffFor(presetFor(preference)).tokenEfficiencyPercent}% efficiency; speed 0` : `${presetFor(preference)}: ${weightsLabel(presetFor(preference))}`}
           className={`${field} min-h-11 w-full cursor-pointer appearance-none pl-4 pr-10`}
         >
           {PREFS.map((p) => (

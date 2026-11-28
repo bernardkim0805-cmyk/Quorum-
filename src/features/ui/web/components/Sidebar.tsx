@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ProjectFile } from '@/lib/mock'
+import { IS_DESKTOP } from '@/lib/desktop-client'
 import { ACCOUNT } from '@/lib/settings'
 import LockIcon from './LockIcon'
 
@@ -223,7 +224,7 @@ export default function Sidebar({
                       </div>
                       <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px]">
                         <span className={`min-w-0 truncate ${TONE[p.tone]}`}>{p.status}</span>
-                        {now !== null && <span className="shrink-0 text-dim">· {when(p.updatedAt, now)}</span>}
+                        {now !== null && p.id !== 'desktop-workspace' && <span className="shrink-0 text-dim">· {when(p.updatedAt, now)}</span>}
                       </div>
                     </button>
                   </li>
@@ -241,7 +242,7 @@ export default function Sidebar({
                   className="flex min-h-8 cursor-pointer items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-acc transition-colors hover:bg-surface/60 focus-visible:outline-2 focus-visible:outline-acc"
                 >
                   <PlusIcon className="size-3" />
-                  Add files
+                  {IS_DESKTOP ? 'Not enabled yet' : 'Add files'}
                 </button>
                 <input
                   ref={picker}
@@ -280,7 +281,7 @@ export default function Sidebar({
                     </button>
                   </li>
                 ))}
-                {files.length === 0 && <li className="px-3 py-2 text-[13px] text-dim">No files yet. Add some, or attach them when you ask VoiceOS.</li>}
+                {files.length === 0 && <li className="px-3 py-2 text-[13px] text-dim">{IS_DESKTOP ? 'Paste relevant text into your request. File capture is not enabled in this beta.' : 'No files yet. Add some, or attach them when you ask VoiceOS.'}</li>}
               </ul>
             </section>
 

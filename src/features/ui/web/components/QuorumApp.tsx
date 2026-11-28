@@ -21,6 +21,7 @@ import { VOICEOS_ID, headmasterFor } from '@/lib/headmaster'
 import { applyDetection, scanThisComputer, type DetectionSummary } from '@/lib/detect'
 import SettingsDialog from './SettingsDialog'
 import { useSettings } from '@/lib/settings'
+import { IS_DESKTOP, startDesktopRun, loadDesktopConnections, connectDesktop } from '@/lib/desktop-client'
 
 // WebGL only runs in the browser.
 const Galaxy = dynamic(() => import('./Galaxy'), {
@@ -78,6 +79,7 @@ function summarise(p: Project): ProjectSummary {
   const items = p.plan?.workItems ?? []
   const done = items.filter((w) => w.status === 'done').length
   const colours = [...new Set(items.map((w) => w.assignedAgentId))].map((id) => colourFor(id)[1])
+  if (IS_DESKTOP && p.id === 'desktop-workspace') return { id: p.id, title: p.title, status: 'Ready to start', tone: 'planning' as const, agentColours: [], updatedAt: p.request.createdAt, example: false }
   let status = 'Splitting the work…'
   let tone: ProjectSummary['tone'] = 'planning'
   if (p.approval === 'pending' && p.plan) {
@@ -94,9 +96,11 @@ function summarise(p: Project): ProjectSummary {
   return { id: p.id, title: p.title, status, tone, agentColours: colours, updatedAt: p.request.createdAt, example: p.example }
 }
 
+const INITIAL = IS_DESKTOP ? [{ id: 'desktop-workspace', title: 'Your workspace', request: { id: 'desktop-workspace', text: '', source: 'text' as const, preferences: { preference: 'balanced' as const, maxParallelAgents: 4 }, createdAt: new Date(0).toISOString() }, plan: { requestId: 'desktop-workspace', rationale: 'Connect an AI and launch a request.', workItems: [] }, guard: NO_GUARDRAILS, hostStatus: {}, approval: 'approved' as const, planningTokens: 0, headmaster: 'quorum', steps: {}, example: false }] : SEEDED
+
 export default function QuorumApp() {
-  const [projects, setProjects] = useState<Project[]>(SEEDED)
-  const [activeId, setActiveId] = useState<string>(SEEDED[0].id)
+  const [projects, setProjects] = useState<Project[]>(INITIAL)
+  const [activeId, setActiveId] = useState<string>(INITIAL[0].id)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [files, setFiles] = useState<Record<string, ProjectFile[]>>(SAMPLE_FILES)
   const [connectOpen, setConnectOpen] = useState(false)
@@ -104,7 +108,7 @@ export default function QuorumApp() {
   const [approvalOpen, setApprovalOpen] = useState(true)
   const [divisionOpen, setDivisionOpen] = useState(false)
   // New projects start with the headmaster chosen in Settings (read through a ref inside the view).
-  const defaultHeadmaster = useRef(VOICEOS_ID)
+  const defaultHeadmaster = useRef(IS_DESKTOP ? 'quorum' : VOICEOS_ID)
   // Bumped whenever an AI is connected, so everything reading the registry re-renders.
   const [registryVersion, setRegistryVersion] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -115,6 +119,8 @@ export default function QuorumApp() {
   const { settings, update: updateSettings, dark } = useSettings()
   const reduceMotion = systemReduceMotion || settings.reduceMotion
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [outputs, setOutputs] = useState<Record<string, string>>({})
+  const [showResult, setShowResult] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
 
   const update = useCallback((id: string, patch: Partial<Project>) => {
@@ -160,6 +166,11 @@ export default function QuorumApp() {
       createUIIntegration({
         // Until the orchestration feature lands, a stand-in answers every request.
         onRequest: (r) => {
+          if (IS_DESKTOP) {
+            const run = startDesktopRun(r, view, (data) => update(r.id, { steps: data.steps, planningTokens: data.planningTokens }), (text) => { setOutputs((o) => ({ ...o, [r.id]: text })); setShowResult(true) })
+            runs.current.set(r.id, run)
+            return
+          }
           const started = startMockOrchestrator(r, view)
           runs.current.set(r.id, started.run)
           update(r.id, { guard: started.guard, steps: started.steps })
@@ -171,7 +182,7 @@ export default function QuorumApp() {
   useEffect(() => {
     void integration.mount(view)
     const live = runs.current
-    for (const seed of SAMPLE_PROJECTS) live.set(seed.request.id, startProjectRun(seed, view))
+    if (!IS_DESKTOP) for (const seed of SAMPLE_PROJECTS) live.set(seed.request.id, startProjectRun(seed, view))
     return () => {
       integration.unmount()
       live.forEach((r) => r.stop())
@@ -211,6 +222,7 @@ export default function QuorumApp() {
   // Added files are only listed: name, type and size. Contents stay on the student's computer.
   const addFiles = useCallback(
     (list: FileList) => {
+      if (IS_DESKTOP) { setError('File capture is not enabled yet. Paste the relevant text into your request.'); return }
       const now = new Date().toISOString()
       const added: ProjectFile[] = Array.from(list).map((f) => ({
         refId: crypto.randomUUID(),
@@ -251,7 +263,8 @@ export default function QuorumApp() {
   const scan = useCallback(async () => {
     setScanning(true)
     try {
-      setDetection(applyDetection(await scanThisComputer()))
+      const detected = await scanThisComputer()
+      setDetection(IS_DESKTOP ? { scannedAt: detected.scannedAt, found: [...detected.tools.filter((t) => t.found).map((t) => t.provider), ...(detected.ollama.running ? ['Ollama'] : [])], missing: detected.tools.filter((t) => !t.found).map((t) => t.provider) } : applyDetection(detected))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t check this computer for AIs.')
     } finally {
@@ -262,11 +275,13 @@ export default function QuorumApp() {
   useEffect(() => {
     if (settings.detectAgents) void scan()
     else {
-      restoreSampleAgents()
+      if (!IS_DESKTOP) restoreSampleAgents()
       setDetection(null)
       setRegistryVersion((v) => v + 1)
     }
   }, [settings.detectAgents, scan])
+
+  useEffect(() => { if (IS_DESKTOP) void loadDesktopConnections().then(() => setRegistryVersion((v) => v + 1)).catch(() => setError('Could not load desktop connections.')) }, [])
 
   const changeHeadmaster = useCallback((id: string) => update(activeId, { headmaster: id }), [activeId, update])
 
@@ -324,7 +339,8 @@ export default function QuorumApp() {
   const directory = useMemo(() => agentDirectory(), [registryVersion]) // eslint-disable-line react-hooks/exhaustive-deps
   const agents = useMemo(() => buildAgentBodies(plan, directory, guard, active.hostStatus), [plan, directory, guard, active.hostStatus])
 
-  const connect = useCallback((option: ConnectOption, mode: AccessMode, localModel?: string) => {
+  const connect = useCallback(async (option: ConnectOption, mode: AccessMode, localModel?: string, apiKey?: string) => {
+    if (IS_DESKTOP) { const name = await connectDesktop(option, mode, localModel, apiKey); setRegistryVersion((v) => v + 1); return name }
     const record = connectAgent(option, mode, localModel)
     setRegistryVersion((v) => v + 1)
     return displayName(record)
@@ -406,13 +422,16 @@ export default function QuorumApp() {
 
   const pendingApproval = active.approval === 'pending' && !!plan
   const showApproval = pendingApproval && approvalOpen && !detail && !connectOpen
-  const showDivision = complete && divisionOpen && !detail && !connectOpen && !!plan
+  const showDivision = !showResult && complete && divisionOpen && !detail && !connectOpen && !!plan
 
-  const projectStatus = active.approval === 'cancelled' ? 'Cancelled' : !plan ? 'Planning' : complete ? 'Done' : `${progressOf(items)}%`
+  const projectStatus = IS_DESKTOP && activeId === 'desktop-workspace' ? 'Ready' : active.approval === 'cancelled' ? 'Cancelled' : !plan ? 'Planning' : complete ? 'Done' : `${progressOf(items)}%`
 
   return (
     <MotionConfig reducedMotion={settings.reduceMotion ? 'always' : 'user'}>
       <main>
+        {IS_DESKTOP && <div className="fixed top-3 left-1/2 z-20 -translate-x-1/2 rounded-full border border-line bg-surface/90 px-4 py-2 text-xs text-dim">Desktop beta · Real API / local-model runs · VoiceOS & learning mode pending {activeId !== 'desktop-workspace' && !complete && active.approval !== 'cancelled' && <button className="ml-2 text-error" onClick={cancelPlan}>Stop run</button>} {outputs[activeId] && <button className="ml-2 text-acc" onClick={() => setShowResult(true)}>View result</button>}</div>}
+        {IS_DESKTOP && showResult && outputs[activeId] && <aside role="dialog" aria-label="Your result" className="fixed inset-8 z-50 flex flex-col rounded-2xl border border-line bg-surface p-6 shadow-card"><header className="flex justify-between"><h2 className="text-xl font-semibold">Your result</h2><button onClick={() => setShowResult(false)}>Close</button></header><pre className="my-5 flex-1 overflow-auto whitespace-pre-wrap text-sm">{outputs[activeId]}</pre><button className="rounded-xl bg-acc p-3 text-surface" onClick={() => { const url = URL.createObjectURL(new Blob([outputs[activeId]], { type: 'text/markdown' })); const a = document.createElement('a'); a.href = url; a.download = 'quorum-result.md'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) }}>Save Markdown</button></aside>}
+
         <Sidebar
           open={sidebarOpen}
           onToggle={() => setSidebarOpen((o) => !o)}

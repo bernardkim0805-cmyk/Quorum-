@@ -1,10 +1,12 @@
 # Product
 
+Desktop implementation status is in `desktop/README.md`. The original demo positioning below is historical: the native beta uses real typed API/local-model runs; VoiceOS capture, assessed Learning mode, and camera UI remain pending.
+
 <!-- impeccable:product-schema 1 -->
 
 ## Platform
 
-web
+macOS desktop beta, plus a browser demo
 
 ## Users
 

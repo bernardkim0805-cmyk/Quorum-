@@ -15,6 +15,7 @@ import {
   type RoutingPreset,
   type StepMeta,
 } from '@/lib/bernard'
+import { IS_DESKTOP } from '@/lib/desktop-client'
 import { colourFor, formatTokens } from '@/lib/galaxy'
 import type { ProjectFile } from '@/lib/mock'
 
@@ -37,6 +38,7 @@ const FORMATS: Array<{ value: OutputFormat; label: string }> = [
 /** What a step costs in words: only API-key agents are billed per token. */
 function costOf(agentId: string, step: StepMeta | undefined) {
   const reg = REGISTRATIONS[agentId]
+  if (IS_DESKTOP && reg?.mode === 'api-key') return 'Provider-billed · amount unavailable'
   if (!reg) return 'Unknown'
   if (requiresConsent(reg.mode)) return step ? `est. ${formatUsd(step.estCostUsd)}` : 'Billed per token'
   if (reg.mode === 'local-model') return 'Free (local)'
@@ -76,7 +78,7 @@ export default function PlanApproval({
   const heading = useRef<HTMLHeadingElement>(null)
   const formatId = useId()
   const hasCode = plan.workItems.some((w) => steps[w.id]?.stepType === 'code')
-  const [format, setFormat] = useState<OutputFormat>(hasCode ? 'folder' : 'markdown')
+  const [format, setFormat] = useState<OutputFormat>(IS_DESKTOP ? 'markdown' : hasCode ? 'folder' : 'markdown')
 
   useEffect(() => {
     if (open) heading.current?.focus({ preventScroll: true })
@@ -215,7 +217,7 @@ export default function PlanApproval({
               </div>
               <div className="flex justify-between border-t border-line py-2">
                 <dt className="text-dim">API spend</dt>
-                <dd className="font-medium tabular-nums">est. {formatUsd(apiSpend)}</dd>
+                <dd className="font-medium tabular-nums">{IS_DESKTOP ? 'Provider-dependent' : `est. ${formatUsd(apiSpend)}`}</dd>
               </div>
               <div className="flex justify-between border-t border-line py-2">
                 <dt className="text-dim">Planning so far</dt>
@@ -241,7 +243,7 @@ export default function PlanApproval({
                 onChange={(e) => setFormat(e.target.value as OutputFormat)}
                 className="min-h-9 cursor-pointer rounded-lg border border-line bg-ground/60 px-2 text-sm text-ink outline-none focus-visible:border-acc"
               >
-                {FORMATS.map((f) => (
+                {FORMATS.filter((f) => !IS_DESKTOP || ['markdown', 'text'].includes(f.value)).map((f) => (
                   <option key={f.value} value={f.value} className="bg-surface">
                     {f.label}
                   </option>
@@ -260,7 +262,7 @@ export default function PlanApproval({
               </li>
               <li>
                 <span className="text-dim">Paid calls: </span>
-                {apiSpend > 0 ? 'API-key agents may spend up to the estimate above' : 'none'}
+                {IS_DESKTOP ? 'Authorizes these model calls; API charges depend on your provider' : apiSpend > 0 ? 'API-key agents may spend up to the estimate above' : 'none'}
               </li>
             </ul>
           </div>

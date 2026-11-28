@@ -78,7 +78,7 @@ export function displayName(a: RegisteredAgent): string {
  * Sample registrations, in the shape bernard/claude saves to .local/agents.json. The local model's
  * default matches main's integration host (Ollama, llama3.2). Swap in the real store when it merges.
  */
-export const REGISTERED: RegisteredAgent[] = [
+export const REGISTERED: RegisteredAgent[] = process.env.NEXT_PUBLIC_QUORUM_DESKTOP === '1' ? [] : [
   { agentId: 'claude-code', provider: 'claude', mode: 'cli-subscription', planConfirmed: true, registeredAt: '2026-11-28T09:40:00Z' },
   { agentId: 'codex', provider: 'codex', mode: 'cli-free', planConfirmed: false, registeredAt: '2026-11-28T09:42:00Z' },
   { agentId: 'gemini', provider: 'custom-api', mode: 'api-key', planConfirmed: true, registeredAt: '2026-11-28T09:45:00Z', model: 'Gemini' },

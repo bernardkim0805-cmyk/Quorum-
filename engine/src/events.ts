@@ -126,6 +126,7 @@ export interface RunContext {
   runId: string;
   requestId: string;
   signal: AbortSignal;
+  maxParallelAgents?: number;
   pending: Set<Promise<void>>;
   observationFailures: number;
   observationDrops: number;
@@ -139,12 +140,13 @@ export function newId(): string {
   return randomUUID();
 }
 
-export function newRunContext(options: { runId?: string; requestId?: string; signal?: AbortSignal; observer?: ObservationSink | null; shadow?: QualitySnapshot | null; qualitySnapshotVersion?: string } = {}): RunContext {
+export function newRunContext(options: { runId?: string; requestId?: string; signal?: AbortSignal; maxParallelAgents?: number; observer?: ObservationSink | null; shadow?: QualitySnapshot | null; qualitySnapshotVersion?: string } = {}): RunContext {
   const runId = options.runId ?? newId();
   return {
     runId,
     requestId: options.requestId ?? runId,
     signal: options.signal ?? new AbortController().signal,
+    maxParallelAgents: options.maxParallelAgents,
     pending: new Set(),
     observationFailures: 0,
     observationDrops: 0,
