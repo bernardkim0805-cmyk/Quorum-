@@ -1,9 +1,15 @@
 export type Preference = 'quality' | 'balanced' | 'efficiency' | 'low_tokens'
 
+export interface OrchestrationTradeoff {
+  qualityPercent: number
+  tokenEfficiencyPercent: number
+}
+
 export interface OrchestrationPreferences {
   preference: Preference
   maxParallelAgents: number
   tokenBudget?: number
+  tradeoff?: OrchestrationTradeoff
 }
 
 export interface UserRequest {
@@ -28,10 +34,12 @@ export interface WorkItem {
   assignedAgentId: string
   estimatedTokens: number
   status: 'queued' | 'running' | 'done'
+  dependsOn?: readonly string[]
 }
 
 export interface OrchestrationPlan {
   requestId: string
   rationale: string
   workItems: WorkItem[]
+  tradeoff?: OrchestrationTradeoff
 }
