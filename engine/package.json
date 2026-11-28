@@ -1,0 +1,32 @@
+{
+  "name": "cantutor-engine",
+  "version": "0.1.0",
+  "description": "Multi-model routing engine: plan a task into steps, route each step to the cheapest good-enough model, show the receipt.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:wrapper": "tsx tests/testWrapper.ts",
+    "test:pick": "tsx tests/testPickModel.ts",
+    "test:split": "tsx tests/testSplitter.ts",
+    "test:run": "tsx tests/testRun.ts",
+    "test:cascade": "tsx tests/testCascade.ts",
+    "test:receipt": "tsx tests/testReceipt.ts",
+    "check": "tsc --noEmit",
+    "test:integration": "tsx --test tests/testIntegration.ts",
+    "test:offline": "npm run check && npm run test:integration && npm run test:pick && npm run test:cascade && npm run test:run && npm run test:receipt"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
+    "@google/genai": "3.6.1",
+    "dotenv": "18.0.10",
+    "openai": "7.65.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2"
+  }
+}

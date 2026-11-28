@@ -1,0 +1,933 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "quorum-telemetry-diagnostic-seed-v2",
+  "synthetic": true,
+  "purpose": "Synthetic execution-constraint and accounting fixtures; agent answer validation is supplied, not performed by this checker.",
+  "labelProvenance": "Constraint and accounting expectations derived from explicit synthetic requirements; answer content is not evaluated.",
+  "compatibility": "Standalone draft fixture schema, not the existing UserRequest/WorkItem API or an implemented telemetry event format.",
+  "cases": [
+    {
+      "id": "correct-sequential",
+      "description": "Read a synthetic file and sum its three numbers.",
+      "synthetic": true,
+      "inputs": {
+        "request": {
+          "instruction": "Execute the declared synthetic read and calculation tasks."
+        },
+        "requirements": {
+          "requiredTaskIds": [
+            "read",
+            "sum"
+          ],
+          "dependencies": [
+            {
+              "before": "read",
+              "after": "sum"
+            }
+          ],
+          "maxParallelAgents": 2,
+          "tokenBudget": 500,
+          "tokenBudgetScope": "execution_attempts"
+        },
+        "agents": [
+          {
+            "id": "reader",
+            "capabilities": [
+              "read_file"
+            ]
+          },
+          {
+            "id": "calculator",
+            "capabilities": [
+              "calculate"
+            ]
+          }
+        ],
+        "plan": [
+          {
+            "id": "read",
+            "requiredCapability": "read_file",
+            "assignedAgentId": "reader"
+          },
+          {
+            "id": "sum",
+            "requiredCapability": "calculate",
+            "assignedAgentId": "calculator"
+          }
+        ],
+        "trace": {
+          "status": "succeeded",
+          "complete": true,
+          "usageScope": "execution_attempts",
+          "attempts": [
+            {
+              "id": "read-1",
+              "taskId": "read",
+              "agentId": "reader",
+              "attemptNumber": 1,
+              "startMs": 0,
+              "endMs": 100,
+              "status": "succeeded",
+              "inputTokens": 80,
+              "outputTokens": 20,
+              "errorCategory": null
+            },
+            {
+              "id": "sum-1",
+              "taskId": "sum",
+              "agentId": "calculator",
+              "attemptNumber": 1,
+              "startMs": 100,
+              "endMs": 150,
+              "status": "succeeded",
+              "inputTokens": 40,
+              "outputTokens": 20,
+              "errorCategory": null
+            }
+          ],
+          "agentValidation": "passed",
+          "suppliedQuality": 0.8
+        }
+      },
+      "expectations": {
+        "budget": "pass",
+        "findings": [],
+        "knownExecutionTokens": 160,
+        "usageComplete": true,
+        "attribution": "none",
+        "repairHypotheses": [],
+        "executionConstraints": "pass"
+      }
+    },
+    {
+      "id": "wrong-capability",
+      "description": "Output happens to be correct, but assignment violates the required capability.",
+      "synthetic": true,
+      "inputs": {
+        "request": {
+          "instruction": "Execute the declared synthetic read and calculation tasks."
+        },
+        "requirements": {
+          "requiredTaskIds": [
+            "read",
+            "sum"
+          ],
+          "dependencies": [
+            {
+              "before": "read",
+              "after": "sum"
+            }
+          ],
+          "maxParallelAgents": 2,
+          "tokenBudget": 500,
+          "tokenBudgetScope": "execution_attempts"
+        },
+        "agents": [
+          {
+            "id": "reader",
+            "capabilities": [
+              "read_file"
+            ]
+          },
+          {
+            "id": "calculator",
+            "capabilities": [
+              "calculate"
+            ]
+          }
+        ],
+        "plan": [
+          {
+            "id": "read",
+            "requiredCapability": "read_file",
+            "assignedAgentId": "reader"
+          },
+          {
+            "id": "sum",
+            "requiredCapability": "calculate",
+            "assignedAgentId": "reader"
+          }
+        ],
+        "trace": {
+          "status": "succeeded",
+          "complete": true,
+          "usageScope": "execution_attempts",
+          "attempts": [
+            {
+              "id": "read-1",
+              "taskId": "read",
+              "agentId": "reader",
+              "attemptNumber": 1,
+              "startMs": 0,
+              "endMs": 100,
+              "status": "succeeded",
+              "inputTokens": 80,
+              "outputTokens": 20,
+              "errorCategory": null
+            },
+            {
+              "id": "sum-1",
+              "taskId": "sum",
+              "agentId": "reader",
+              "attemptNumber": 1,
+              "startMs": 100,
+              "endMs": 150,
+              "status": "succeeded",
+              "inputTokens": 40,
+              "outputTokens": 20,
+              "errorCategory": null
+            }
+          ],
+          "agentValidation": "passed",
+          "suppliedQuality": 0.8
+        }
+      },
+      "expectations": {
+        "budget": "pass",
+        "findings": [
+          "capability_mismatch"
+        ],
+        "knownExecutionTokens": 160,
+        "usageComplete": true,
+        "attribution": "plan_constraint_violation",
+        "repairHypotheses": [
+          "Assign the sum task to an agent advertising calculate."
+        ],
+        "executionConstraints": "fail"
+      }
+    },
+    {
+      "id": "dependency-started-too-early",
+      "description": "The sum attempt starts before its required read result is available.",
+      "synthetic": true,
+      "inputs": {
+        "request": {
+          "instruction": "Execute the declared synthetic read and calculation tasks."
+        },
+        "requirements": {
+          "requiredTaskIds": [
+            "read",
+            "sum"
+          ],
+          "dependencies": [
+            {
+              "before": "read",
+              "after": "sum"
+            }
+          ],
+          "maxParallelAgents": 2,
+          "tokenBudget": 500,
+          "tokenBudgetScope": "execution_attempts"
+        },
+        "agents": [
+          {
+            "id": "reader",
+            "capabilities": [
+              "read_file"
+            ]
+          },
+          {
+            "id": "calculator",
+            "capabilities": [
+              "calculate"
+            ]
+          }
+        ],
+        "plan": [
+          {
+            "id": "read",
+            "requiredCapability": "read_file",
+            "assignedAgentId": "reader"
+          },
+          {
+            "id": "sum",
+            "requiredCapability": "calculate",
+            "assignedAgentId": "calculator"
+          }
+        ],
+        "trace": {
+          "status": "succeeded",
+          "complete": true,
+          "usageScope": "execution_attempts",
+          "attempts": [
+            {
+              "id": "read-1",
+              "taskId": "read",
+              "agentId": "reader",
+              "attemptNumber": 1,
+              "startMs": 0,
+              "endMs": 100,
+              "status": "succeeded",
+              "inputTokens": 80,
+              "outputTokens": 20,
+              "errorCategory": null
+            },
+            {
+              "id": "sum-1",
+              "taskId": "sum",
+              "agentId": "calculator",
+              "attemptNumber": 1,
+              "startMs": 50,
+              "endMs": 150,
+              "status": "succeeded",
+              "inputTokens": 40,
+              "outputTokens": 20,
+              "errorCategory": null
+            }
+          ],
+          "agentValidation": "passed",
+          "suppliedQuality": 0.8
+        }
+      },
+      "expectations": {
+        "budget": "pass",
+        "findings": [
+          "dependency_order_violation"
+        ],
+        "knownExecutionTokens": 160,
+        "usageComplete": true,
+        "attribution": "execution_order_violation",
+        "repairHypotheses": [
+          "Gate sum execution on successful completion of read."
+        ],
+        "executionConstraints": "fail"
+      }
+    },
+    {
+      "id": "required-task-missing",
+      "description": "The proposed plan omits a required task; validation failure is supplied by the responsible agent.",
+      "synthetic": true,
+      "inputs": {
+        "request": {
+          "instruction": "Execute the declared synthetic read and calculation tasks."
+        },
+        "requirements": {
+          "requiredTaskIds": [
+            "read",
+            "sum"
+          ],
+          "dependencies": [
+            {
+              "before": "read",
+              "after": "sum"
+            }
+          ],
+          "maxParallelAgents": 2,
+          "tokenBudget": 500,
+          "tokenBudgetScope": "execution_attempts"
+        },
+        "agents": [
+          {
+            "id": "reader",
+            "capabilities": [
+              "read_file"
+            ]
+          },
+          {
+            "id": "calculator",
+            "capabilities": [
+              "calculate"
+            ]
+          }
+        ],
+        "plan": [
+          {
+            "id": "read",
+            "requiredCapability": "read_file",
+            "assignedAgentId": "reader"
+          }
+        ],
+        "trace": {
+          "status": "succeeded",
+          "complete": true,
+          "usageScope": "execution_attempts",
+          "attempts": [
+            {
+              "id": "read-1",
+              "taskId": "read",
+              "agentId": "reader",
+              "attemptNumber": 1,
+              "startMs": 0,
+              "endMs": 100,
+              "status": "succeeded",
+              "inputTokens": 80,
+              "outputTokens": 20,
+              "errorCategory": null
+            }
+          ],
+          "agentValidation": "failed",
+          "suppliedQuality": null
+        }
+      },
+      "expectations": {
+        "budget": "pass",
+        "findings": [
+          "required_task_missing"
+        ],
+        "knownExecutionTokens": 100,
+        "usageComplete": true,
+        "attribution": "plan_constraint_violation",
+        "repairHypotheses": [
+          "Include the required task and ask the responsible agent to validate the rerun."
+        ],
+        "executionConstraints": "fail"
+      }
+    },
+    {
+      "id": "retry-usage-exceeds-budget",
+      "description": "A billed failed attempt plus a retry exceeds the execution budget.",
+      "synthetic": true,
+      "inputs": {
+        "request": {
+          "instruction": "Execute the declared synthetic read and calculation tasks."
+        },
+        "requirements": {
+          "requiredTaskIds": [
+            "read",
+            "sum"
+          ],
+          "dependencies": [
+            {
+              "before": "read",
+              "after": "sum"
+            }
+          ],
+          "maxParallelAgents": 2,
+          "tokenBudget": 500,
+          "tokenBudgetScope": "execution_attempts"
+        },
+        "agents": [
+          {
+            "id": "reader",
+            "capabilities": [
+              "read_file"
+            ]
+          },
+          {
+            "id": "calculator",
+            "capabilities": [
+              "calculate"
+            ]
+          }
+        ],
+        "plan": [
+          {
+            "id": "read",
+            "requiredCapability": "read_file",
+            "assignedAgentId": "reader"
+          },
+          {
+            "id": "sum",
+            "requiredCapability": "calculate",
+            "assignedAgentId": "calculator"
+          }
+        ],
+        "trace": {
+          "status": "succeeded",
+          "complete": true,
+          "usageScope": "execution_attempts",
+          "attempts": [
+            {
+              "id": "read-1",
+              "taskId": "read",
+              "agentId": "reader",
+              "attemptNumber": 1,
+              "startMs": 0,
+              "endMs": 100,
+              "status": "failed",
+              "inputTokens": 460,
+              "outputTokens": 20,
+              "errorCategory": "timeout"
+            },
+            {
+              "id": "read-2",
+              "taskId": "read",
+              "agentId": "reader",
+              "attemptNumber": 2,
+              "startMs": 100,
+              "endMs": 200,
+              "status": "succeeded",
+              "inputTokens": 80,
+              "outputTokens": 20,
+              "errorCategory": null
+            },
+            {
+              "id": "sum-1",
+              "taskId": "sum",
+              "agentId": "calculator",
+              "attemptNumber": 1,
+              "startMs": 200,
+              "endMs": 250,
+              "status": "succeeded",
+              "inputTokens": 40,
+              "outputTokens": 20,
+              "errorCategory": null
+            }
+          ],
+          "agentValidation": "passed",
+          "suppliedQuality": 0.8
+        }
+      },
+      "expectations": {
+        "budget": "fail",
+        "findings": [
+          "execution_token_budget_exceeded"
+        ],
+        "knownExecutionTokens": 640,
+        "usageComplete": true,
+        "attribution": "unknown",
+        "repairHypotheses": [
+          "Account for consumed attempt usage before admitting retries; compare retry policies on matched cases."
+        ],
+        "executionConstraints": "pass"
+      }
+    },
+    {
+      "id": "unknown-usage",
+      "description": "A provider omits usage; a correct answer does not prove budget compliance.",
+      "synthetic": true,
+      "inputs": {
+        "request": {
+          "instruction": "Execute the declared synthetic read and calculation tasks."
+        },
+        "requirements": {
+          "requiredTaskIds": [
+            "read",
+            "sum"
+          ],
+          "dependencies": [
+            {
+              "before": "read",
+              "after": "sum"
+            }
+          ],
+          "maxParallelAgents": 2,
+          "tokenBudget": 500,
+          "tokenBudgetScope": "execution_attempts"
+        },
+        "agents": [
+          {
+            "id": "reader",
+            "capabilities": [
+              "read_file"
+            ]
+          },
+          {
+            "id": "calculator",
+            "capabilities": [
+              "calculate"
+            ]
+          }
+        ],
+        "plan": [
+          {
+            "id": "read",
+            "requiredCapability": "read_file",
+            "assignedAgentId": "reader"
+          },
+          {
+            "id": "sum",
+            "requiredCapability": "calculate",
+            "assignedAgentId": "calculator"
+          }
+        ],
+        "trace": {
+          "status": "succeeded",
+          "complete": true,
+          "usageScope": "execution_attempts",
+          "attempts": [
+            {
+              "id": "read-1",
+              "taskId": "read",
+              "agentId": "reader",
+              "attemptNumber": 1,
+              "startMs": 0,
+              "endMs": 100,
+              "status": "succeeded",
+              "inputTokens": 80,
+              "outputTokens": 20,
+              "errorCategory": null
+            },
+            {
+              "id": "sum-1",
+              "taskId": "sum",
+              "agentId": "calculator",
+              "attemptNumber": 1,
+              "startMs": 100,
+              "endMs": 150,
+              "status": "succeeded",
+              "inputTokens": null,
+              "outputTokens": null,
+              "errorCategory": null
+            }
+          ],
+          "agentValidation": "passed",
+          "suppliedQuality": 0.8
+        }
+      },
+      "expectations": {
+        "budget": "unknown",
+        "findings": [
+          "usage_incomplete"
+        ],
+        "knownExecutionTokens": 100,
+        "usageComplete": false,
+        "attribution": "insufficient_observability",
+        "repairHypotheses": [
+          "Collect usage if the provider supports it; otherwise report budget compliance as unknown."
+        ],
+        "executionConstraints": "pass"
+      }
+    },
+    {
+      "id": "external-rate-limit",
+      "description": "The provider rejects the first read; a failure is visible but algorithm blame is unsupported.",
+      "synthetic": true,
+      "inputs": {
+        "request": {
+          "instruction": "Execute the declared synthetic read and calculation tasks."
+        },
+        "requirements": {
+          "requiredTaskIds": [
+            "read",
+            "sum"
+          ],
+          "dependencies": [
+            {
+              "before": "read",
+              "after": "sum"
+            }
+          ],
+          "maxParallelAgents": 2,
+          "tokenBudget": 500,
+          "tokenBudgetScope": "execution_attempts"
+        },
+        "agents": [
+          {
+            "id": "reader",
+            "capabilities": [
+              "read_file"
+            ]
+          },
+          {
+            "id": "calculator",
+            "capabilities": [
+              "calculate"
+            ]
+          }
+        ],
+        "plan": [
+          {
+            "id": "read",
+            "requiredCapability": "read_file",
+            "assignedAgentId": "reader"
+          },
+          {
+            "id": "sum",
+            "requiredCapability": "calculate",
+            "assignedAgentId": "calculator"
+          }
+        ],
+        "trace": {
+          "status": "failed",
+          "complete": true,
+          "usageScope": "execution_attempts",
+          "attempts": [
+            {
+              "id": "read-1",
+              "taskId": "read",
+              "agentId": "reader",
+              "attemptNumber": 1,
+              "startMs": 0,
+              "endMs": 100,
+              "status": "failed",
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "errorCategory": "rate_limit"
+            }
+          ],
+          "agentValidation": "failed",
+          "suppliedQuality": null
+        }
+      },
+      "expectations": {
+        "budget": "pass",
+        "findings": [
+          "provider_rate_limit"
+        ],
+        "knownExecutionTokens": 0,
+        "usageComplete": true,
+        "attribution": "external_failure_observed",
+        "repairHypotheses": [
+          "Evaluate provider-aware backoff within the request deadline; check whether overload scheduling contributed before blaming the planner."
+        ],
+        "executionConstraints": "pass"
+      }
+    },
+    {
+      "id": "incomplete-trace",
+      "description": "The trace ends without the sum attempt or final result; absence is not a confirmed failure.",
+      "synthetic": true,
+      "inputs": {
+        "request": {
+          "instruction": "Execute the declared synthetic read and calculation tasks."
+        },
+        "requirements": {
+          "requiredTaskIds": [
+            "read",
+            "sum"
+          ],
+          "dependencies": [
+            {
+              "before": "read",
+              "after": "sum"
+            }
+          ],
+          "maxParallelAgents": 2,
+          "tokenBudget": 500,
+          "tokenBudgetScope": "execution_attempts"
+        },
+        "agents": [
+          {
+            "id": "reader",
+            "capabilities": [
+              "read_file"
+            ]
+          },
+          {
+            "id": "calculator",
+            "capabilities": [
+              "calculate"
+            ]
+          }
+        ],
+        "plan": [
+          {
+            "id": "read",
+            "requiredCapability": "read_file",
+            "assignedAgentId": "reader"
+          },
+          {
+            "id": "sum",
+            "requiredCapability": "calculate",
+            "assignedAgentId": "calculator"
+          }
+        ],
+        "trace": {
+          "status": "running",
+          "complete": false,
+          "usageScope": "execution_attempts",
+          "attempts": [
+            {
+              "id": "read-1",
+              "taskId": "read",
+              "agentId": "reader",
+              "attemptNumber": 1,
+              "startMs": 0,
+              "endMs": 100,
+              "status": "succeeded",
+              "inputTokens": 80,
+              "outputTokens": 20,
+              "errorCategory": null
+            }
+          ],
+          "agentValidation": "unknown",
+          "suppliedQuality": null
+        }
+      },
+      "expectations": {
+        "budget": "unknown",
+        "findings": [
+          "trace_incomplete"
+        ],
+        "knownExecutionTokens": 100,
+        "usageComplete": false,
+        "attribution": "insufficient_observability",
+        "repairHypotheses": [
+          "Wait for terminal records or classify the run as incomplete after reconciliation."
+        ],
+        "executionConstraints": "unknown"
+      }
+    },
+    {
+      "id": "parallel-limit-exceeded",
+      "description": "Two explicitly independent tasks overlap while the request permits only one agent.",
+      "synthetic": true,
+      "inputs": {
+        "request": {
+          "instruction": "Execute the declared synthetic read and calculation tasks."
+        },
+        "requirements": {
+          "requiredTaskIds": [
+            "read",
+            "sum"
+          ],
+          "dependencies": [],
+          "maxParallelAgents": 1,
+          "tokenBudget": 500,
+          "tokenBudgetScope": "execution_attempts"
+        },
+        "agents": [
+          {
+            "id": "reader",
+            "capabilities": [
+              "read_file"
+            ]
+          },
+          {
+            "id": "calculator",
+            "capabilities": [
+              "calculate"
+            ]
+          }
+        ],
+        "plan": [
+          {
+            "id": "read",
+            "requiredCapability": "read_file",
+            "assignedAgentId": "reader"
+          },
+          {
+            "id": "sum",
+            "requiredCapability": "calculate",
+            "assignedAgentId": "calculator"
+          }
+        ],
+        "trace": {
+          "status": "succeeded",
+          "complete": true,
+          "usageScope": "execution_attempts",
+          "attempts": [
+            {
+              "id": "read-1",
+              "taskId": "read",
+              "agentId": "reader",
+              "attemptNumber": 1,
+              "startMs": 0,
+              "endMs": 100,
+              "status": "succeeded",
+              "inputTokens": 80,
+              "outputTokens": 20,
+              "errorCategory": null
+            },
+            {
+              "id": "sum-1",
+              "taskId": "sum",
+              "agentId": "calculator",
+              "attemptNumber": 1,
+              "startMs": 0,
+              "endMs": 50,
+              "status": "succeeded",
+              "inputTokens": 40,
+              "outputTokens": 20,
+              "errorCategory": null
+            }
+          ],
+          "agentValidation": "passed",
+          "suppliedQuality": 0.8
+        }
+      },
+      "expectations": {
+        "budget": "pass",
+        "findings": [
+          "parallel_limit_exceeded"
+        ],
+        "knownExecutionTokens": 160,
+        "usageComplete": true,
+        "attribution": "execution_constraint_violation",
+        "repairHypotheses": [
+          "Serialize runnable tasks when the parallel-agent limit is one."
+        ],
+        "executionConstraints": "fail"
+      }
+    },
+    {
+      "id": "valid-parallel-execution",
+      "description": "Independent tasks may overlap when the request permits two agents.",
+      "synthetic": true,
+      "inputs": {
+        "request": {
+          "instruction": "Execute the declared synthetic read and calculation tasks."
+        },
+        "requirements": {
+          "requiredTaskIds": [
+            "read",
+            "sum"
+          ],
+          "dependencies": [],
+          "maxParallelAgents": 2,
+          "tokenBudget": 500,
+          "tokenBudgetScope": "execution_attempts"
+        },
+        "agents": [
+          {
+            "id": "reader",
+            "capabilities": [
+              "read_file"
+            ]
+          },
+          {
+            "id": "calculator",
+            "capabilities": [
+              "calculate"
+            ]
+          }
+        ],
+        "plan": [
+          {
+            "id": "read",
+            "requiredCapability": "read_file",
+            "assignedAgentId": "reader"
+          },
+          {
+            "id": "sum",
+            "requiredCapability": "calculate",
+            "assignedAgentId": "calculator"
+          }
+        ],
+        "trace": {
+          "status": "succeeded",
+          "complete": true,
+          "usageScope": "execution_attempts",
+          "attempts": [
+            {
+              "id": "read-1",
+              "taskId": "read",
+              "agentId": "reader",
+              "attemptNumber": 1,
+              "startMs": 0,
+              "endMs": 100,
+              "status": "succeeded",
+              "inputTokens": 80,
+              "outputTokens": 20,
+              "errorCategory": null
+            },
+            {
+              "id": "sum-1",
+              "taskId": "sum",
+              "agentId": "calculator",
+              "attemptNumber": 1,
+              "startMs": 0,
+              "endMs": 50,
+              "status": "succeeded",
+              "inputTokens": 40,
+              "outputTokens": 20,
+              "errorCategory": null
+            }
+          ],
+          "agentValidation": "passed",
+          "suppliedQuality": 0.8
+        }
+      },
+      "expectations": {
+        "budget": "pass",
+        "findings": [],
+        "knownExecutionTokens": 160,
+        "usageComplete": true,
+        "attribution": "none",
+        "repairHypotheses": [],
+        "executionConstraints": "pass"
+      }
+    }
+  ]
+}

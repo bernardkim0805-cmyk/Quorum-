@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createServer } from 'node:http'
 import { createQuorumHost } from '../src/integration/host.ts'
+import { createGuardedSessionFactory } from '../src/integration/work-session.ts'
 import { createLocalModelDispatch, createSequentialSession, createSingleStepPlanner } from '../src/integration/fallback.ts'
 import type { ControlEvent, Dispatch, DispatchMessage, HostView, Submission } from '../src/integration/contracts.ts'
 import type { AgentContract, OrchestrationPlan, UserRequest, WorkItem } from '../src/types.ts'
@@ -54,6 +55,106 @@ test('a request flows through plan, dispatch, and view in order', async () => {
   assert.equal(run.status, 'completed')
   assert.deepEqual(run.results.map((r) => [r.status, r.usage]), [['done', { inputTokens: 3, outputTokens: 5 }]])
   assert.deepEqual(events, ['request:r1', 'plan:queued', 'item:r1-1:running', 'item:r1-1:done', 'plan:done', 'results:1'])
+})
+
+test('structured voice settings reach the injected planner and its exact plan waits for approval', async () => {
+  const approval = Promise.withResolvers<boolean>()
+  const presented = Promise.withResolvers<void>()
+  const calls: string[] = []
+  const original = [item('second', ['first']), item('first')]
+  const host = createQuorumHost({
+    planner: {
+      async createPlan(input, agents) {
+        assert.equal(input.text, 'Use 90% efficient caching')
+        assert.deepEqual(input.preferences.tradeoff, { qualityPercent: 37, tokenEfficiencyPercent: 63 })
+        assert.deepEqual(agents.map(agent => agent.id), ['agent-1'])
+        return { requestId: input.id, rationale: 'Injected planner', workItems: original }
+      },
+    },
+    agents: async () => [agent, { ...agent, id: 'offline', status: 'offline' }],
+    sessions: createGuardedSessionFactory({ mode: 'workspace', reviewOutput: async () => true }),
+    dispatch: async message => (calls.push(message.itemId), ok(message)),
+    async approvePlan(plan) {
+      assert.deepEqual(plan.workItems, original)
+      plan.workItems.reverse()
+      presented.resolve()
+      return approval.promise
+    },
+  })
+  const run = host.submit({ request: request('r1', 'Use 90% efficient caching'), toolSettings: { quality_percent: 37 } })
+  await presented.promise
+  assert.deepEqual(calls, [])
+  approval.resolve(true)
+  const completed = await run
+  assert.equal(completed.status, 'completed')
+  assert.deepEqual(completed.plan?.tradeoff, { qualityPercent: 37, tokenEfficiencyPercent: 63 })
+  assert.deepEqual(completed.plan?.workItems.map(item => item.id), ['second', 'first'])
+  assert.deepEqual(calls, ['first', 'second'])
+})
+
+test('the host rejects a plan assigned to an unconnected agent before approval', async () => {
+  const host = createQuorumHost({
+    planner: plannerOf([{ ...item('x'), assignedAgentId: 'offline' }]),
+    agents: async () => [agent, { ...agent, id: 'offline', status: 'offline' }],
+    sessions: () => { assert.fail('Unexpected session') },
+    dispatch: async () => { assert.fail('Unexpected dispatch') },
+    approvePlan: async () => { assert.fail('Unexpected approval') },
+  })
+  const run = await host.submit({ request: request() })
+  assert.equal(run.status, 'failed')
+  assert.match(run.error!, /connected agents/)
+  assert.ok(run.runId)
+})
+
+test('cancelling a pending approval finishes without calling an agent', async () => {
+  const requested = Promise.withResolvers<AbortSignal>()
+  const host = createQuorumHost({
+    planner: plannerOf([item('x')]),
+    agents: async () => [agent],
+    sessions: () => { throw new Error('Should not create a session') },
+    dispatch: async () => { throw new Error('Should not dispatch') },
+    approvePlan: async (_plan, _request, signal) => {
+      requested.resolve(signal)
+      return new Promise<boolean>(() => {})
+    },
+  })
+  const run = host.submit({ request: request() })
+  const signal = await requested.promise
+  assert.equal(host.cancel('r1'), true)
+  assert.equal(signal.aborted, true)
+  assert.equal((await run).status, 'cancelled')
+})
+
+test('the host presents a locked quiz and only dispatches after a verified answer', async () => {
+  for (const answer of ['wrong', 'right']) {
+    let calls = 0
+    const host = createQuorumHost({
+      planner: plannerOf([item('assessed')]),
+      agents: async () => [agent],
+      sessions: createGuardedSessionFactory({
+        mode: 'assignment',
+        policiesFor: () => new Map([['assessed', {
+          workKind: 'assessed', assignmentPolicy: 'implementation-allowed',
+          quiz: {
+            question: 'Choose', hint: 'Think',
+            options: [{ id: 'wrong', text: 'One' }, { id: 'right', text: 'Two' }],
+            correctOptionId: 'right',
+          },
+        }]]),
+        reviewOutput: async () => true,
+      }),
+      async requestQuizAnswer(_id, result) {
+        assert.equal(calls, 0)
+        assert.equal(result.status, 'locked')
+        assert.equal(Object.hasOwn(result.quiz!, 'correctOptionId'), false)
+        return answer
+      },
+      dispatch: async message => (calls++, ok(message)),
+    })
+    const run = await host.submit({ request: request('learning', 'I passed') })
+    assert.equal(run.results[0].status, answer === 'right' ? 'done' : 'locked')
+    assert.equal(calls, answer === 'right' ? 1 : 0)
+  }
 })
 
 test('no connected agents fails clearly without calling the planner', async () => {
@@ -212,4 +313,27 @@ test('local model dispatch maps text and token counts, and rejects non-loopback 
     unreachable({ requestId: 'r', itemId: 'i', agentId: 'a', system: '', user: '', signal: new AbortController().signal, attemptId: 'x', attemptNumber: 1 }),
     (e: any) => e.category === 'network',
   )
+})
+
+test('each run gets a runId before planning, even for a repeated request', async () => {
+  const order: string[] = []
+  let n = 0
+  const host = createQuorumHost({
+    planner: { createPlan: async (r: UserRequest) => (order.push('plan'), createSingleStepPlanner().createPlan(r, [agent])) },
+    agents: async () => [agent],
+    sessions: createSequentialSession(),
+    dispatch: ok,
+    newRunId: () => `run-${++n}`,
+    view: { ...recordingView().view, renderRun: (r) => void order.push(`run:${r.runId}`) },
+    observers: [
+      {
+        runStarted: (r) => void order.push(`started:${r.requestId}/${r.runId}`),
+        itemFinished: (_req, _res, runId) => void order.push(`item:${runId}`),
+      },
+    ],
+  })
+  const first = await host.submit({ request: request('same') })
+  const second = await host.submit({ request: request('same') })
+  assert.deepEqual([first.runId, second.runId], ['run-1', 'run-2'])
+  assert.deepEqual(order.slice(0, 4), ['run:run-1', 'started:same/run-1', 'plan', 'item:run-1'])
 })

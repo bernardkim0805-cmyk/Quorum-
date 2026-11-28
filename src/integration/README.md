@@ -26,28 +26,23 @@ Local model settings: `QUORUM_LOCAL_MODEL_URL` (default `http://127.0.0.1:11434`
 
 | Seam (`contracts.ts`) | Stand-in on `main` | Replaced by | Notes |
 |---|---|---|---|
-| `RequestSource` | CLI (`scripts/quorum.mjs`) | **bernard/claude**: VoiceOS bridge. **feature/ui**: `createUIRequestSource()` in `src/features/ui/integration.ts` | Already wraps `createUIIntegration({ onRequest })` as a `RequestSource` (tested in `test/ui-integration.test.ts`). VoiceOS selection and attachments go in `Submission.context`. |
+| `RequestSource` | CLI (`scripts/quorum.mjs`) | **bernard/claude**: VoiceOS bridge. **feature/ui**: `createUIIntegration({ onRequest })` | Set `request.source` to `voice` and pass `quality_percent` or `preference` in `Submission.toolSettings`. Put approved selection and attachments in `Submission.context`. |
 | `ControlSource` | none | **Camera-branch**: control gestures (open palm → `cancel`) | Gestures never answer quizzes or unlock work. |
 | `planner` (`OrchestrationAlgorithm`) | `createSingleStepPlanner` | The orchestration algorithm. Interim: `createAssignmentPlanner` from **justin/student-guardrails** | Unchanged shared contract. |
 | `sessions` (`SessionFactory`) | `createSequentialSession` | **justin/student-guardrails**: `createWorkSession` | See the adapter below. |
 | `dispatch` (`Dispatch`) | `createLocalModelDispatch` | **bernard/claude**: connection adapters per registered agent (CLI, API key, local model) | Same message shape as Justin's `DispatchMessage`. |
-| `view` (`HostView`) | console view in the CLI | **feature/ui**: the React app's view (`src/features/ui/web/components/QuorumApp.tsx`) | Implements `renderItemStatus` and `renderResults` and shows every `ItemStatus` (failed, waiting, locked, in review…). `renderRequest` is idempotent, since the host re-renders UI-submitted requests. |
+| `view` (`HostView`) | console view in the CLI | **feature/ui**: the React app's `UIOrchestrationView` | `renderItemStatus` and `renderResults` are optional extras for live progress. |
 | `observers` (`HostObserver`) | none | **bernard/codex**: learning and telemetry | Attempt-ID alignment is still to be agreed. |
 
 ### Justin's work session as the `sessions` seam
 
-```ts
-import { createWorkSession } from '../features/environment/session.ts'
+Use `createGuardedSessionFactory` from [`work-session.ts`](work-session.ts) as the host's `sessions` option. The host still calls the injected planner. The development CLI uses the factory with the single-step placeholder planner and local or mock dispatch.
 
-const sessions: SessionFactory = (plan, context, dispatch) =>
-  createWorkSession(plan, policiesFor(plan), context, dispatch, {
-    mode: policiesFor(plan).size ? 'assignment' : 'workspace',
-    approveContext: approvedFields, // from the user's confirmation
-    reviewOutput: reviewer,         // the real output reviewer
-  })
-```
-
-`createWorkSession` already returns `{ run, cancel }` with results shaped like `ItemResult`, and takes the same `RequestContext` fields (`transcript`, `selection`, `files`). `answerQuiz` stays available to the UI.
+- Select `workspace` or `assignment` from trusted project configuration. Supply a policy per work item in assignment mode.
+- Set `briefDisclosure` for transcript or selection text shared with all session recipients. Supply `approveContext` for per-item disclosure and `reviewOutput` for artifact and summary release.
+- Production hosts supply `approvePlan` before dispatch. The host passes it a defensive copy of the proposal and an abort signal. Returning false or cancelling finishes the run without dispatching.
+- In Learning mode, wire `requestQuizAnswer` to the authenticated UI. The host supplies the prompt and answer choices, and the session verifies the returned option. The host can return locked results when the hook is absent. The session stores quiz attempts in memory.
+- Dispatch uses the connected-agent snapshot and the plan's assignment. The production connection adapter must still verify that each agent can act on the requested target at dispatch.
 
 ## Rules every seam keeps
 
@@ -55,8 +50,9 @@ const sessions: SessionFactory = (plan, context, dispatch) =>
 - **Cancellation:** `host.cancel(requestId)` or a `cancel` control aborts the active agent call and cancels remaining items.
 - **No retries:** a failed item leaves its dependents `waiting`.
 - **Usage:** provider-reported token counts, or `null` when unknown. Never 0 as a stand-in.
-- **Shared context once:** the brief (instruction, selection, file index) is a byte-identical prefix in every agent message, so providers can cache it. File excerpts are not sent by the stand-in.
+- **Shared context once:** the brief (approved instruction, approved selection, file index) is a byte-identical prefix in every agent message. The guarded session can send approved per-item excerpts.
 - **Observers can't break a run:** their exceptions are ignored.
+- **Run IDs:** the host allocates a `runId` before planning (`renderRun`, `runStarted`), so a repeated request gets a new run. It's passed to `itemFinished` and returned on `HostRun`. Attempt IDs come from the session for each actual try.
 
 ## Merging the feature branches into `main`
 

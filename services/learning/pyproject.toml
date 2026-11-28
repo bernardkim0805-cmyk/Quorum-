@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quorum-learning"
+version = "0.1.0"
+description = "Local feedback calibration for Quorum's existing routing engine"
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2.12,<3", "scikit-learn>=1.7,<2", "numpy>=1.24", "joblib>=1.4"]
+
+[project.scripts]
+quorum-learning = "quorum_learning.__main__:main"
+quorum-predictor = "quorum_learning.predictor_cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

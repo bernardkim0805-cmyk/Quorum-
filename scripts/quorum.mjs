@@ -3,7 +3,8 @@
 //   npm run quorum -- "your request" --mock     no model; canned output
 // Env: QUORUM_LOCAL_MODEL_URL (default http://127.0.0.1:11434), QUORUM_LOCAL_MODEL (default llama3.2)
 import { createQuorumHost } from '../src/integration/host.ts'
-import { createLocalModelDispatch, createSequentialSession, createSingleStepPlanner } from '../src/integration/fallback.ts'
+import { createLocalModelDispatch, createSingleStepPlanner } from '../src/integration/fallback.ts'
+import { createGuardedSessionFactory } from '../src/integration/work-session.ts'
 
 const args = process.argv.slice(2)
 const mock = args.includes('--mock')
@@ -17,7 +18,12 @@ const dispatch = mock
 const started = Date.now()
 const view = {
   renderRequest: (r) => console.log(`Request: ${r.text}`),
-  renderPlan: (p) => console.log(`Plan: ${p.workItems.map((i) => `${i.title} → ${i.assignedAgentId} [${i.status}]`).join('; ')}`),
+  renderPlan: (p) => {
+    console.log(`Plan: ${p.workItems.map((i) => `${i.title} → ${i.assignedAgentId} [${i.status}]`).join('; ')}`)
+    if (p.tradeoff) {
+      console.log(`Weights: ${p.tradeoff.qualityPercent}% quality / ${p.tradeoff.tokenEfficiencyPercent}% efficiency`)
+    }
+  },
   renderError: (e) => console.error(`Error: ${e.message}`),
   renderItemStatus: (_r, item, status) => console.log(`  ${item}: ${status}`),
   renderResults: (_r, results) => {
@@ -33,7 +39,12 @@ const view = {
 const host = createQuorumHost({
   planner: createSingleStepPlanner(),
   agents: async () => [{ id: mock ? 'mock-agent' : `ollama-${model}`, name: mock ? 'Mock agent' : `Local ${model}`, capabilities: ['general'], status: 'connected' }],
-  sessions: createSequentialSession(),
+  sessions: createGuardedSessionFactory({
+    mode: 'workspace',
+    briefDisclosure: { transcript: true },
+    // Development output goes to this terminal only.
+    reviewOutput: async () => true,
+  }),
   dispatch,
   view,
 })
@@ -47,7 +58,7 @@ const request = {
 }
 process.on('SIGINT', () => host.cancel(request.id))
 const run = await host.submit({ request })
-if (run.status !== 'completed') {
+if (run.status !== 'completed' || run.results.some(result => result.status !== 'done')) {
   console.error(`Run ${run.status}${run.error ? `: ${run.error}` : ''}`)
   process.exitCode = 1
 }

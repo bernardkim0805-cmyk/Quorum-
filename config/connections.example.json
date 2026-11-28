@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "connections": [
+    {
+      "id": "example-http-api",
+      "enabled": false,
+      "kind": "http",
+      "baseUrlEnv": "CUSTOM_API_BASE_URL",
+      "auth": {
+        "type": "bearer",
+        "credentialEnv": "CUSTOM_API_KEY"
+      },
+      "operations": [],
+      "timeoutMs": 30000,
+      "maxRetries": 0
+    },
+    {
+      "id": "example-voiceos-mcp",
+      "enabled": false,
+      "kind": "mcp",
+      "transportEnv": "VOICEOS_MCP_TRANSPORT",
+      "urlEnv": "VOICEOS_MCP_URL",
+      "auth": {
+        "type": "bearer",
+        "credentialEnv": "VOICEOS_MCP_TOKEN"
+      },
+      "allowedTools": []
+    }
+  ]
+}
