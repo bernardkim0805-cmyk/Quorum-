@@ -3,6 +3,7 @@
 **For:** the owner of the camera input feature (`src/features/camera/`, `Camera-branch`).
 **From:** the VoiceOS and capture side (branch `bernard/claude`).
 **Status:** proposal to agree. Nothing here is built, and nothing changes your existing `CameraInputConnection` contract until we agree.
+**Related:** [camera live activity README](camera-live-activity-README.md) (understanding what the user is doing, live).
 
 ## Why we need this
 

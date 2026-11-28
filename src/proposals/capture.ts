@@ -136,6 +136,33 @@ export interface GestureInput {
 }
 
 /**
+ * Live activity from on-device camera detection (owned separately). Emitted on
+ * state changes only; used to offer help, never for grading or unlocking.
+ */
+export type ActivityState =
+  | 'present'
+  | 'away'
+  | 'typing'
+  | 'writing'
+  | 'holding_object'
+  | 'showing_to_camera'
+  | 'pointing_at_screen'
+  | 'other'
+
+export interface ActivityEvent {
+  eventId: string
+  state: ActivityState
+  confidence: number
+  objectLabel?: string
+  startedAt: string
+}
+
+export interface ActivityInput {
+  onActivity(listener: (event: ActivityEvent) => void): () => void
+  currentActivity(): ActivityEvent | null
+}
+
+/**
  * Interim side channel (decision D2) until `UserRequest` gains an agreed
  * attachment field. Keyed by the existing `UserRequest.id`.
  */
