@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import vm from 'node:vm'
+import { createFrameWindow, createObservationLoop } from '../src/features/camera/observation.mjs'
 import { createVisionService, validateInput, LIMITS } from '../src/features/camera/core.mjs'
 import { createLocalExecutor, createOpenAIExecutor, OPENAI_PRICING } from '../src/features/camera/executors.mjs'
 import { createGestureGate } from '../src/features/camera/gestures.mjs'
@@ -66,9 +67,31 @@ test('stop aborts in-flight requests and prevents late output', async () => {
   await assert.rejects(pending, /cancelled/)
 })
 
-test('three frames rejected before executor invocation', async () => {
-  const data = input(); data.frames = [data.frames[0], data.frames[0], data.frames[0]]
+test('temporal analysis allows twelve frames but rejects thirteen', async () => {
+  const data = input(); data.frames = Array.from({length:12},()=>data.frames[0])
+  assert.equal(validateInput(data).frames.length,12)
+  const {service} = setup()
+  const {id} = service.start({consent:true, mode:'workspace', scope:'observation', observationConsent:true})
+  assert.equal((await service.analyze(id,data)).metrics.framesSent,12)
+  data.frames.push(data.frames[0])
   assert.throws(() => validateInput(data), /invalid_frames/)
+})
+
+test('observation needs separate consent, and a single-image session cannot submit a sequence', async () => {
+  const {service} = setup()
+  assert.throws(()=>service.start({consent:true, mode:'workspace',scope:'observation'}),/observation_consent_required/)
+  assert.throws(()=>service.start({consent:true, mode:'learning',scope:'observation',observationConsent:true}),/learning_camera_blocked/)
+  const {id}=service.start({consent:true, mode:'workspace'})
+  const data=input();data.frames.push(data.frames[0])
+  await assert.rejects(service.analyze(id,data),/observation_consent_required/)
+})
+
+test('temporal frames must be chronological and span at most thirty seconds',()=>{
+  const data=input(), first=data.frames[0]
+  data.frames=[{...first,timestamp:new Date(10000).toISOString()},{...first,timestamp:new Date(0).toISOString()}]
+  assert.throws(()=>validateInput(data),/unordered_frames/)
+  data.frames=[{...first,timestamp:new Date(0).toISOString()},{...first,timestamp:new Date(31000).toISOString()}]
+  assert.throws(()=>validateInput(data),/evidence_window_exceeded/)
 })
 
 test('service uses injected executor and never fetches a provider', async () => {
@@ -115,17 +138,17 @@ test('local adapter rejects nonvision and cloud-backed model metadata before ima
   }
 })
 
-test('browser timers and upload send no frames; one Analyze click sends once and releases upload', async () => {
+test('browser timers and upload send no frames before observation is authorized; one Analyze click sends once', async () => {
   const source = readFileSync(new URL('../dev/camera/app.mjs', import.meta.url), 'utf8').replace(/^import .*\n/gm, '')
   const elements = new Map(), timers = [], requests = []
   function element(id) {
-    if (!elements.has(id)) elements.set(id, {value:id === 'goal' ? 'Check project' : 'local',checked:true,files:[{size:10}],hidden:false,srcObject:null,querySelector:()=>({disabled:false}),removeAttribute(){},getContext:()=>({drawImage(){}}),toDataURL:()=>input().frames[0].data})
+    if (!elements.has(id)) elements.set(id, {value:id === 'goal' ? 'Check project' : '',checked:id !== 'observeConsent',files:[{size:10}],hidden:false,srcObject:null,children:[],prepend(node){this.children.unshift(node)},querySelector:()=>({disabled:false}),removeAttribute(){},getContext:()=>({drawImage(){}}),toDataURL:()=>input().frames[0].data})
     return elements.get(id)
   }
-  const context = vm.createContext({console,performance,CustomEvent:class{},window:{dispatchEvent(){},addEventListener(){}},document:{getElementById:element,addEventListener(){},createElement:()=>element('canvas')},createImageBitmap:async()=>({width:64,height:64,close(){}}),setInterval:fn=>timers.push(fn),createGestureGate:()=>()=>{},createBrowserCamera:()=>({async start(){element('preview').srcObject={}},stop(){element('preview').srcObject=null},async capture(){return {timestamp:new Date().toISOString(),previewUrl:input().frames[0].data}}}),fetch:async(path,options)=>{
-    if(path === '/config') return {json:async()=>({configured:true,csrf:'test'})}
+  const context = vm.createContext({console,performance,CustomEvent:class{},window:{dispatchEvent(){},addEventListener(){}},document:{getElementById:element,addEventListener(){},createElement:()=>element('canvas')},createObservationLoop:options=>createObservationLoop({...options,schedule:fn=>timers.push(fn),cancelSchedule(){}}),createImageBitmap:async()=>({width:64,height:64,close(){}}),setInterval:fn=>timers.push(fn),createGestureGate:()=>()=>{},createBrowserCamera:()=>({async start(){element('preview').srcObject={}},stop(){element('preview').srcObject=null},async capture(){return {timestamp:new Date().toISOString(),previewUrl:input().frames[0].data}}}),fetch:async(path,options)=>{
+    if(path === '/config') return {json:async()=>({configured:true,csrf:'test',limits:LIMITS})}
     const data=JSON.parse(options.body);requests.push({path,data})
-    return {ok:true,json:async()=>path === '/session'?{id:'test-session'}:path === '/analyze'?{observations:'Visible object',uncertainty:'Uncertain',metrics:{calls:1,costUsd:null,costProvenance:'local',latencyMs:1,framesSent:1}}:{stopped:true}}
+    return {ok:true,json:async()=>path === '/session'?{id:'test-session'}:path === '/analyze'?{occurredAt:new Date().toISOString(),observations:'Visible object',uncertainty:'Uncertain',metrics:{calls:1,sessionUsd:0,totalUsd:0,costUsd:null,costProvenance:'local',latencyMs:1,framesSent:1,evidenceWindowMs:0}}:{stopped:true}}
   }})
   await vm.runInContext('(async()=>{'+source+'})()',context)
   await element('open').onclick()
@@ -139,4 +162,43 @@ test('browser timers and upload send no frames; one Analyze click sends once and
   assert.equal(element('still').hidden,true)
   for(let i=0;i<20;i++) for(const timer of timers) await timer()
   assert.equal(requests.filter(r=>r.path==='/analyze').length,1)
+})
+
+test('frame window bounds age, count and bytes, and selects ordered frames including endpoints',()=>{
+  const window=createFrameWindow({maxFrames:60,maxBytes:100000,windowMs:30000})
+  for(let i=0;i<120;i++) window.add({timestamp:new Date(i*500).toISOString(),data:'frame'+i},i*500)
+  assert.equal(window.stats().frames,60)
+  const selected=window.select(59500,12)
+  assert.equal(selected.length,12);assert.equal(selected[0].data,'frame60');assert.equal(selected.at(-1).data,'frame119')
+  assert.equal(window.select(100000,12).length,0)
+  const small=createFrameWindow({maxBytes:10});small.add({timestamp:'a',data:'123456'},0);small.add({timestamp:'b',data:'123456'},1)
+  assert.equal(small.stats().frames,1);assert.equal(small.stats().bytes,6);small.clear();assert.equal(small.stats().bytes,0)
+})
+
+test('observation starts explicitly, samples over time, and submits at most twelve frames every five seconds',async()=>{
+  let time=0,captures=0;const calls=[]
+  const loop=createObservationLoop({now:()=>time,schedule:()=>1,cancelSchedule(){},capture:async()=>{captures++;return {timestamp:new Date(time).toISOString(),data:'frame'+time}},analyze:async frames=>{calls.push({time,frames:structuredClone(frames)});return {}},onResult(){}})
+  await loop.tick();assert.equal(captures,0);assert.equal(loop.start(),true);assert.equal(loop.start(),false)
+  for(let i=0;i<=120;i++){time=i*500;await loop.tick()}
+  assert.equal(calls.length,12)
+  for(const call of calls){assert.ok(call.frames.length>2 && call.frames.length<=12);assert.ok(Date.parse(call.frames.at(-1).timestamp)-Date.parse(call.frames[0].timestamp)<=30000)}
+  assert.ok(loop.state().frames<=60);loop.stop();assert.equal(loop.state().frames,0)
+  time+=5000;await loop.tick();assert.equal(calls.length,12)
+})
+
+test('observation does not overlap inference and discards a late result after stop',async()=>{
+  let time=0, release, calls=0, results=0
+  const loop=createObservationLoop({now:()=>time,schedule:()=>1,cancelSchedule(){},capture:async()=>({timestamp:new Date(time).toISOString(),data:'x'}),analyze:()=>{calls++;return new Promise(resolve=>{release=resolve})},onResult(){results++}})
+  loop.start();await loop.tick();time=5000;const pending=loop.tick();await Promise.resolve();await Promise.resolve()
+  time=10000;await loop.tick();assert.equal(calls,1)
+  loop.stop('consent_revoked');release({});await pending
+  assert.equal(results,0);assert.equal(loop.state().bytes,0)
+})
+
+test('observation expires, and provider failure stops rather than retries',async()=>{
+  let time=0,calls=0;const reasons=[]
+  const loop=createObservationLoop({now:()=>time,schedule:()=>1,cancelSchedule(){},capture:async()=>({timestamp:new Date(time).toISOString(),data:'x'}),analyze:async()=>{calls++;throw Error('provider_error')},onResult(){},onStop:reason=>reasons.push(reason),onError(){}})
+  loop.start();await loop.tick();time=5000;await loop.tick();assert.equal(calls,1);assert.equal(loop.state().running,false)
+  time=10000;await loop.tick();assert.equal(calls,1)
+  loop.start();time+=300000;await loop.tick();assert.equal(loop.state().frames,0);assert.deepEqual(reasons,['analysis_failed','duration_limit'])
 })

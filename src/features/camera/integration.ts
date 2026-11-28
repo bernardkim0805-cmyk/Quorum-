@@ -4,11 +4,12 @@ export interface VisualResult {
   eventId: string
   sessionId: string
   executorId: string
+  scope: 'single' | 'observation'
   occurredAt: string
   observations: string
   evidence: Array<{ timestamp: string }>
   uncertainty: string
-  metrics: { calls: number; sessionUsd: number; totalUsd: number; costUsd: number | null; costProvenance: 'actual' | 'list_price_estimate' | 'unknown' | 'local'; pricingVersion?: string; latencyMs: number; framesSent: number; bytesSent: number; inputTokens: number | null; outputTokens: number | null }
+  metrics: { calls: number; sessionUsd: number; totalUsd: number; costUsd: number | null; costProvenance: 'actual' | 'list_price_estimate' | 'unknown' | 'local'; pricingVersion?: string; latencyMs: number; framesSent: number; evidenceWindowMs: number; bytesSent: number; inputTokens: number | null; outputTokens: number | null }
 }
 export function connectCameraEvents(target: EventTarget, options: { onVisual?: (result: VisualResult) => void; onGesture?: (gesture: GestureEvent) => void } = {}) {
   type Control = { eventId: string; kind: 'cancel'; source: 'gesture' }

@@ -5,21 +5,21 @@ import { fileURLToPath } from 'node:url'
 import { stripTypeScriptTypes } from 'node:module'
 import { resolve, join } from 'node:path'
 import { createVisionService, CameraError, LIMITS } from '../src/features/camera/core.mjs'
-import { createLocalExecutor, createOpenAIExecutor } from '../src/features/camera/executors.mjs'
+import { createOpenAIExecutor } from '../src/features/camera/executors.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 try { process.loadEnvFile(join(root, '.env.local')) } catch {}
 const port = Number(process.env.QUORUM_CAMERA_PORT || 4317)
 const origin = `http://127.0.0.1:${port}`, csrf = randomBytes(24).toString('hex')
 const services = new Map([
-  ['local', createVisionService({ executor: createLocalExecutor({ baseUrl: process.env.QUORUM_LOCAL_MODEL_URL, model: process.env.QUORUM_CAMERA_VISION_MODEL }), ledgerPath: join(root, '.local/camera-budget.json'), learning: process.env.QUORUM_CAMERA_LEARNING === 'true' })],
+  ['openai', createVisionService({ executor: createOpenAIExecutor({ key: process.env.QUORUM_OPENAI_API_KEY }), ledgerPath: join(root, '.local/camera-budget.json'), learning: process.env.QUORUM_CAMERA_LEARNING === 'true' })],
 ])
-if (process.env.QUORUM_OPENAI_API_KEY) services.set('openai', createVisionService({ executor: createOpenAIExecutor({ key: process.env.QUORUM_OPENAI_API_KEY }), ledgerPath: join(root, '.local/camera-budget.json'), learning: process.env.QUORUM_CAMERA_LEARNING === 'true' }))
 const owners = new Map()
 let busy = false, lastCall = -Infinity
 const assets = new Map([
   ['/', ['dev/camera/index.html', 'text/html']], ['/app.mjs', ['dev/camera/app.mjs', 'text/javascript']],
   ['/gestures.mjs', ['src/features/camera/gestures.mjs', 'text/javascript']], ['/browser.mjs', ['src/features/camera/browser.ts', 'text/javascript']],
+  ['/observation.mjs', ['src/features/camera/observation.mjs', 'text/javascript']],
 ])
 const vendorFiles = new Set(['vision_bundle.mjs', 'wasm/vision_wasm_internal.js', 'wasm/vision_wasm_internal.wasm', 'wasm/vision_wasm_nosimd_internal.js', 'wasm/vision_wasm_nosimd_internal.wasm', 'gesture_recognizer.task'])
 const server = createServer(async (req, res) => {
@@ -46,10 +46,10 @@ const server = createServer(async (req, res) => {
     if (req.method !== 'POST' || !['/session', '/analyze', '/stop'].includes(path)) throw new CameraError('not_found', 404)
     if (req.headers.origin !== origin || req.headers['x-quorum-token'] !== csrf || req.headers['content-type'] !== 'application/json') throw new CameraError('not_authorized', 403)
     let bytes = 0; const chunks = []
-    for await (const chunk of req) { bytes += chunk.length; if (bytes > 650000) throw new CameraError('request_too_large', 413); chunks.push(chunk) }
+    for await (const chunk of req) { bytes += chunk.length; if (bytes > LIMITS.maxFrames * 200000 + 20000) throw new CameraError('request_too_large', 413); chunks.push(chunk) }
     let body
     try { body = JSON.parse(Buffer.concat(chunks).toString()) } catch { throw new CameraError('invalid_json') }
-    if (path === '/session') return send(200, (() => { const service = services.get(body.executor ?? 'local'); if (!service) throw new CameraError('executor_unavailable', 503); const result = service.start(body); owners.set(result.id, service); return result })())
+    if (path === '/session') return send(200, (() => { if (!process.env.QUORUM_OPENAI_API_KEY) throw new CameraError('key_missing', 503); const service = services.get(body.executor ?? 'openai'); if (!service) throw new CameraError('executor_unavailable', 503); const result = service.start(body); owners.set(result.id, service); return result })())
     const service = owners.get(body.id)
     if (path === '/stop') { service?.stop(body.id); owners.delete(body.id); return send(200, { stopped: true }) }
     if (!service) throw new CameraError('session_expired', 403)
