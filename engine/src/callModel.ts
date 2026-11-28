@@ -22,6 +22,7 @@ export interface ModelReply {
   tokensIn: number;
   tokensOut: number; // includes thinking tokens
   latencyMs: number;
+  usage?: { inputTokens: number | null; outputTokens: number | null; provenance: "provider-reported" | "estimated" };
 }
 
 const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
@@ -96,7 +97,7 @@ async function callOpenAiStyle(
   userText: string,
   effort: Effort,
   signal: AbortSignal
-): Promise<{ text: string; tokensIn: number; tokensOut: number }> {
+): Promise<Omit<ModelReply, "latencyMs">> {
   const res = await client.chat.completions.create(
     {
       model: model,
@@ -112,7 +113,7 @@ async function callOpenAiStyle(
   const text = res.choices[0]?.message?.content || "";
   const tokensIn = res.usage?.prompt_tokens || 0;
   const tokensOut = res.usage?.completion_tokens || 0; // reasoning tokens included
-  return { text: text, tokensIn: tokensIn, tokensOut: tokensOut };
+  return { text, tokensIn, tokensOut, usage: { inputTokens: res.usage?.prompt_tokens ?? null, outputTokens: res.usage?.completion_tokens ?? null, provenance: "provider-reported" } };
 }
 
 async function callGoogle(
@@ -121,7 +122,7 @@ async function callGoogle(
   userText: string,
   effort: Effort,
   signal: AbortSignal
-): Promise<{ text: string; tokensIn: number; tokensOut: number }> {
+): Promise<Omit<ModelReply, "latencyMs">> {
   const ai = getGoogleClient();
   const res = await ai.models.generateContent({
     model: model,
@@ -139,7 +140,7 @@ async function callGoogle(
   // Gemini keeps thinking tokens out of candidatesTokenCount, so add them here.
   const answerTokens = usage?.candidatesTokenCount || 0;
   const thinkingTokens = usage?.thoughtsTokenCount || 0;
-  return { text: text, tokensIn: tokensIn, tokensOut: answerTokens + thinkingTokens };
+  return { text, tokensIn, tokensOut: answerTokens + thinkingTokens, usage: { inputTokens: usage?.promptTokenCount ?? null, outputTokens: usage?.candidatesTokenCount === undefined ? null : answerTokens + thinkingTokens, provenance: "provider-reported" } };
 }
 
 function mockReply(systemPrompt: string, userText: string): { text: string; tokensIn: number; tokensOut: number } {
@@ -158,7 +159,8 @@ export async function callModel(
   model: string,
   systemPrompt: string,
   userText: string,
-  effort: Effort = "medium"
+  effort: Effort = "medium",
+  callerSignal?: AbortSignal
 ): Promise<ModelReply> {
   const startedAt = Date.now();
 
@@ -169,11 +171,13 @@ export async function callModel(
       tokensIn: fake.tokensIn,
       tokensOut: fake.tokensOut,
       latencyMs: Date.now() - startedAt,
+      usage: { inputTokens: fake.tokensIn, outputTokens: fake.tokensOut, provenance: "estimated" },
     };
   }
 
-  const signal = AbortSignal.timeout(timeoutMs());
-  let reply: { text: string; tokensIn: number; tokensOut: number };
+  const timeout = AbortSignal.timeout(timeoutMs());
+  const signal = callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout;
+  let reply: Omit<ModelReply, "latencyMs">;
 
   if (provider === "openai") {
     reply = await callOpenAiStyle(getOpenAiClient(), model, systemPrompt, userText, effort, signal);
@@ -190,5 +194,6 @@ export async function callModel(
     tokensIn: reply.tokensIn,
     tokensOut: reply.tokensOut,
     latencyMs: Date.now() - startedAt,
+    usage: reply.usage,
   };
 }

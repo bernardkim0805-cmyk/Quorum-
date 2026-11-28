@@ -12,7 +12,7 @@ import { estimateCost } from "./pickModel.js";
 import { routingCandidates, capableOf, getConnectedAgents } from "./agents.js";
 import type { Candidate } from "./agents.js";
 import { callAgent, AgentCallError } from "./adapters.js";
-import { newRunContext } from "./events.js";
+import { newId, newRunContext } from "./events.js";
 import type { RunContext } from "./events.js";
 import type { Step } from "./types.js";
 
@@ -361,6 +361,7 @@ export async function splitTask(task: string, ctx: RunContext = newRunContext())
   let previousAttemptId: string | null = null;
 
   const planners = plannerCandidates();
+  const invocationId = newId();
   if (planners.length === 0) {
     problems.push("no connected agent can plan");
   }
@@ -370,6 +371,7 @@ export async function splitTask(task: string, ctx: RunContext = newRunContext())
     let reply;
     try {
       reply = await callAgent(planner, "planner", PLANNER_PROMPT, "Request: " + task, "low", ctx, {
+        invocationId,
         stepId: null,
         stepType: null,
         attemptNumber: i + 1,

@@ -14,6 +14,7 @@ import { models } from "./models.js";
 import type { Model, Provider, Quality, StepType } from "./models.js";
 import { adapterReady } from "./adapters.js";
 import type { AdapterKind } from "./adapters.js";
+import { currentEnvironment } from "./runtime.js";
 
 // Same values as registration.ts.
 export type AgentProvider = "claude" | "codex" | "gemini" | "local-model" | "custom-api";
@@ -151,7 +152,7 @@ export function toCandidate(agent: ConnectedAgent): Candidate {
     modelVersion: agent.modelVersion ?? null,
     adapter: kind,
     apiProvider: agent.apiProvider ?? null,
-    capabilities: agent.capabilities && agent.capabilities.length > 0 ? agent.capabilities.slice() : ALL_TYPES.slice(),
+    capabilities: agent.capabilities === undefined ? ALL_TYPES.slice() : agent.capabilities.slice(),
     provider: family,
     name: agent.modelId,
     priceIn: priceIn,
@@ -177,7 +178,9 @@ export function setConnectedAgents(list: ConnectedAgent[] | null): void {
 }
 
 export function getConnectedAgents(): ConnectedAgent[] | null {
-  return active === null ? null : active.slice();
+  const environment = currentEnvironment();
+  const list = environment ? environment.agents : active;
+  return list === null ? null : structuredClone(list);
 }
 
 // Mock fixtures: every table row as an API agent. Used only in mock mode when
@@ -257,8 +260,10 @@ export function fromRegistration(
 }
 
 function sourceAgents(): ConnectedAgent[] {
-  if (active !== null) {
-    return active;
+  const environment = currentEnvironment();
+  const list = environment ? environment.agents : active;
+  if (list !== null) {
+    return list;
   }
   if (process.env.MOCK_AI === "true") {
     return fixtureAgents();
@@ -273,9 +278,6 @@ function whyUnavailable(agent: ConnectedAgent, candidate: Candidate): string | n
   }
   if (!agent.available) {
     return agent.unavailableReason || "not available right now";
-  }
-  if (candidate.adapter === "api" && candidate.apiProvider === null) {
-    return "api-key agent has no apiProvider (groq, google or openai)";
   }
   const ready = adapterReady(candidate);
   if (ready !== null) {

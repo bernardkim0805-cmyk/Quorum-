@@ -13,7 +13,8 @@
 // scikit-learn probabilities are not used as quality. Turning shadow into live
 // routing needs an agreed decision (see README).
 
-import { appendFile, mkdir } from "node:fs/promises";
+import { open, mkdir } from "node:fs/promises";
+import { constants } from "node:fs";
 import { dirname } from "node:path";
 import { models, PRICES_CHECKED } from "./models.js";
 import type { Quality, StepType } from "./models.js";
@@ -60,7 +61,7 @@ export function makeSnapshot(input: {
   const factors: Record<string, number> = {};
   for (const modelId of Object.keys(input.tokenFactors || {})) {
     const value = (input.tokenFactors as Record<string, number>)[modelId];
-    if (typeof value === "number" && value > 0) {
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) {
       factors[modelId] = value;
     }
   }
@@ -104,14 +105,22 @@ export function applySnapshot(pool: Candidate[], snapshot: QualitySnapshot): Can
 // Appends events as JSON lines. Write failures are swallowed by the engine
 // (record() in events.ts), so a full disk never stops a run.
 export function jsonlFileSink(path: string): ObservationSink {
-  let ready: Promise<unknown> | null = null;
+  let pending = Promise.resolve();
   return {
-    async emit(event: EngineEvent) {
-      if (ready === null) {
-        ready = mkdir(dirname(path), { recursive: true });
-      }
-      await ready;
-      await appendFile(path, JSON.stringify(event) + "\n", "utf8");
+    emit(event: EngineEvent) {
+      const line = JSON.stringify(event) + "\n";
+      const write = pending.then(async () => {
+        await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+        const file = await open(path, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW, 0o600);
+        try {
+          await file.chmod(0o600);
+          await file.writeFile(line, "utf8");
+        } finally {
+          await file.close();
+        }
+      });
+      pending = write.catch(() => {});
+      return write;
     },
   };
 }

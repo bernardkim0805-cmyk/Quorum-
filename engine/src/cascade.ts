@@ -163,11 +163,11 @@ export async function quickCheck(
   const firstLine = lines[0].toUpperCase();
   const why = lines.slice(1).join(" ").trim() || lines[0].trim();
 
-  if (firstLine.includes("FAIL")) {
+  if (/^FAIL[.!]?$/.test(firstLine)) {
     emit("FAIL", "model", "model_verdict", checker, reply.attemptId);
-    return result("FAIL", "checker " + checker.name + ": FAIL - " + why.slice(0, 200), checker.name, reply.tokensIn, reply.tokensOut, cost);
+    return result("FAIL", "checker " + checker.name + ": FAIL", checker.name, reply.tokensIn, reply.tokensOut, cost);
   }
-  if (firstLine.includes("PASS")) {
+  if (/^PASS[.!]?$/.test(firstLine)) {
     emit("PASS", "model", "model_verdict", checker, reply.attemptId);
     return result("PASS", "checker " + checker.name + ": PASS", checker.name, reply.tokensIn, reply.tokensOut, cost);
   }

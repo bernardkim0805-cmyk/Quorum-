@@ -39,10 +39,12 @@ export interface AttemptEvent {
   schemaVersion: number;
   eventId: string;
   runId: string;
+  requestId: string;
   stepId: string | null; // null for the planner, comparison and judge
   stepType: StepType | null;
   attemptId: string;
-  attemptNumber: number; // 1-based within (runId, stepId)
+  invocationId: string;
+  attemptNumber: number; // 1-based within invocationId
   role: CallRole;
   retryReason: "error" | "check-failed" | null;
   replacesAttemptId: string | null; // the attempt this one retries or replaces
@@ -54,6 +56,7 @@ export interface AttemptEvent {
   outcome: ExecutionOutcome;
   failureCategory: FailureCategory | null;
   retryable: boolean;
+  effectState: "not_applicable" | "confirmed_applied" | "confirmed_not_applied" | "unknown";
   inputTokens: number | null; // null = not reported
   outputTokens: number | null;
   usageComplete: boolean; // both counts reported by the provider
@@ -63,6 +66,7 @@ export interface AttemptEvent {
   startedAt: string;
   latencyMs: number;
   qualitySnapshotVersion: string;
+  features: { contextChars: number; difficulty: number | null; dependencyCount: number | null; requestedOutputTokens: null };
 }
 
 export type Verdict = "PASS" | "FAIL" | "UNKNOWN";
@@ -99,7 +103,18 @@ export interface ShadowEvent {
   agree: boolean;
 }
 
-export type EngineEvent = AttemptEvent | CheckEvent | ShadowEvent;
+export interface ProgressEvent {
+  kind: "progress";
+  schemaVersion: number;
+  eventId: string;
+  runId: string;
+  stepId: string;
+  agentId: string | null;
+  status: "queued" | "running" | "done" | "failed" | "cancelled" | "unresolved";
+  qualityVerdict: Verdict;
+}
+
+export type EngineEvent = AttemptEvent | CheckEvent | ShadowEvent | ProgressEvent;
 
 // Bernard's learner subscribes here. emit() may be sync or async; it may throw
 // or reject, and the run carries on either way.
@@ -109,6 +124,11 @@ export interface ObservationSink {
 
 export interface RunContext {
   runId: string;
+  requestId: string;
+  signal: AbortSignal;
+  pending: Set<Promise<void>>;
+  observationFailures: number;
+  observationDrops: number;
   observer: ObservationSink | null;
   events: EngineEvent[]; // everything emitted in this run, in order
   qualitySnapshotVersion: string; // the scores routing used (seed until learning goes live)
@@ -119,9 +139,15 @@ export function newId(): string {
   return randomUUID();
 }
 
-export function newRunContext(options: { observer?: ObservationSink | null; shadow?: QualitySnapshot | null; qualitySnapshotVersion?: string } = {}): RunContext {
+export function newRunContext(options: { runId?: string; requestId?: string; signal?: AbortSignal; observer?: ObservationSink | null; shadow?: QualitySnapshot | null; qualitySnapshotVersion?: string } = {}): RunContext {
+  const runId = options.runId ?? newId();
   return {
-    runId: newId(),
+    runId,
+    requestId: options.requestId ?? runId,
+    signal: options.signal ?? new AbortController().signal,
+    pending: new Set(),
+    observationFailures: 0,
+    observationDrops: 0,
     observer: options.observer ?? null,
     events: [],
     qualitySnapshotVersion: options.qualitySnapshotVersion ?? "seed",
@@ -131,18 +157,40 @@ export function newRunContext(options: { observer?: ObservationSink | null; shad
 
 // Keep the event, then hand it to the observer without letting it hurt the run.
 export function record(ctx: RunContext, event: EngineEvent): void {
+  Object.freeze(event);
   ctx.events.push(event);
   if (ctx.observer === null) {
     return;
   }
+  deliver(ctx, () => ctx.observer!.emit(event));
+}
+
+// Bound in-flight delivery and account for failures instead of hiding them.
+export function deliver(ctx: RunContext, action: () => unknown): void {
+  if (ctx.pending.size >= 128) {
+    ctx.observationDrops++;
+    return;
+  }
   try {
-    const result = ctx.observer.emit(event);
-    if (result && typeof (result as Promise<void>).then === "function") {
-      (result as Promise<void>).catch(() => {
-        // an async observer failure is ignored on purpose
-      });
+    const value = action();
+    if (value && typeof (value as Promise<unknown>).then === "function") {
+      const pending = Promise.resolve(value).then(() => {}).catch(() => { ctx.observationFailures++; });
+      ctx.pending.add(pending);
+      void pending.then(() => ctx.pending.delete(pending));
     }
-  } catch (err) {
-    // a sync observer failure is ignored on purpose
+  } catch {
+    ctx.observationFailures++;
+  }
+}
+
+export async function flushObservations(ctx: RunContext, timeoutMs = 1000): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.allSettled([...ctx.pending]),
+      new Promise<void>((resolve) => { timer = setTimeout(resolve, timeoutMs); }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }

@@ -18,8 +18,8 @@ import { routingCandidates, capableOf } from "./agents.js";
 import type { AgentProvider, Candidate } from "./agents.js";
 import { callAgent, AgentCallError } from "./adapters.js";
 import type { AgentReply } from "./adapters.js";
-import { newRunContext, newId, record } from "./events.js";
-import type { RunContext } from "./events.js";
+import { newRunContext, newId, record, deliver } from "./events.js";
+import type { RunContext, Verdict, ExecutionOutcome } from "./events.js";
 import { applySnapshot } from "./learning.js";
 import { pickModel, estimateCost, countTokens, getBaselineModel } from "./pickModel.js";
 import { buildSystemPrompt } from "./prompts.js";
@@ -60,6 +60,8 @@ export interface StepReport {
   // Added after v1 (new fields only; nothing above changed):
   agentId: string | null; // the connected agent that produced the final output
   finalAttemptId: string | null; // links to the AttemptEvent for that output
+  qualityVerdict?: Verdict; // final answer's assessment, separate from execution status
+  executionOutcome?: ExecutionOutcome;
 }
 
 export interface PlanResult {
@@ -195,7 +197,7 @@ function chooseBackup(step: Step, failed: Candidate, inputText: string, pool: Ca
 }
 
 function shortError(err: unknown): string {
-  return String(err).replace(/\s+/g, " ").slice(0, 160);
+  return err instanceof AgentCallError ? (err.category ?? err.outcome) : "execution_error";
 }
 
 function emptyReport(step: Step): StepReport {
@@ -231,7 +233,7 @@ function emptyReport(step: Step): StepReport {
   };
 }
 
-export async function runStep(
+async function executeStep(
   step: Step,
   task: string,
   steps: Step[],
@@ -284,7 +286,8 @@ export async function runStep(
     });
   }
 
-  const ids = { stepId: step.id, stepType: step.type };
+  record(ctx, { kind: "progress", schemaVersion: 1, eventId: newId(), runId: ctx.runId, stepId: step.id, agentId: choice.model.agentId, status: "running", qualityVerdict: "UNKNOWN" });
+  const ids = { stepId: step.id, stepType: step.type, invocationId: newId(), difficulty: step.difficulty, dependencyCount: step.dependsOn.length };
   let used: Candidate = choice.model;
   let reply: AgentReply;
   let attemptNumber = 1;
@@ -293,6 +296,11 @@ export async function runStep(
   try {
     reply = await callAgent(used, "execution", system, input, effort, ctx, { ...ids, attemptNumber: 1 });
   } catch (firstErr) {
+    if (firstErr instanceof AgentCallError && (ctx.signal.aborted || firstErr.effectState === "unknown" || firstErr.outcome === "cancelled")) {
+      report.executionOutcome = firstErr.effectState === "unknown" ? "unknown" : "cancelled";
+      report.error = shortError(firstErr);
+      return report;
+    }
     const firstAttemptId = firstErr instanceof AgentCallError ? firstErr.attemptId : null;
     const backup = pickBackup(step, used, input);
     if (backup === null) {
@@ -312,6 +320,7 @@ export async function runStep(
       report.reason = report.reason + " " + used.name + " failed, so it was retried on " + backup.name + ".";
       used = backup;
     } catch (secondErr) {
+      report.executionOutcome = secondErr instanceof AgentCallError ? secondErr.effectState === "unknown" ? "unknown" : secondErr.outcome : "failed";
       report.error =
         used.name + " failed (" + shortError(firstErr) + "); backup " + backup.name + " failed (" + shortError(secondErr) + ")";
       report.latencyMs = Date.now() - started;
@@ -327,6 +336,7 @@ export async function runStep(
     // The check is about the answer from THIS attempt; a FAIL is pinned to it.
     const check = await quickCheck(step, input, reply.text, ctx, reply.attemptId);
     report.checked = true;
+    report.qualityVerdict = check.verdict;
     report.checkNote = check.note;
     cost = cost + check.costUsd;
     extra = extra + check.costUsd;
@@ -339,7 +349,8 @@ export async function runStep(
         try {
           const redo = await callAgent(better, "retry", system, input, effort, ctx, {
             ...ids,
-            attemptNumber: attemptNumber + 1,
+            invocationId: newId(),
+            attemptNumber: 1,
             replacesAttemptId: reply.attemptId,
             retryReason: "check-failed",
           });
@@ -350,6 +361,7 @@ export async function runStep(
           report.reason = report.reason + " Failed the quick check, redone on " + better.name + ".";
           used = better;
           reply = redo;
+          report.qualityVerdict = "UNKNOWN"; // replacement was not itself assessed
         } catch (err) {
           report.checkNote = check.note + "; redo on " + better.name + " failed (" + shortError(err) + "), kept the answer";
         }
@@ -359,6 +371,7 @@ export async function runStep(
 
   const baseline = getBaselineModel();
   report.status = "done";
+  report.executionOutcome = "succeeded";
   report.provider = used.apiProvider ?? used.agentProvider;
   report.model = used.name;
   report.agentId = used.agentId;
@@ -373,6 +386,15 @@ export async function runStep(
   report.baselineCostUsd = estimateCost(baseline, reply.tokensIn, reply.tokensOut);
   report.latencyMs = Date.now() - started;
   report.output = reply.text;
+  return report;
+}
+
+export async function runStep(step: Step, task: string, steps: Step[], outputs: Record<string, string>, weights: Weights, wave: number, ctx: RunContext = newRunContext()): Promise<StepReport> {
+  const report = await executeStep(step, task, steps, outputs, weights, wave, ctx);
+  report.qualityVerdict ??= "UNKNOWN";
+  if (ctx.signal.aborted) report.executionOutcome = "cancelled";
+  report.executionOutcome ??= report.status === "done" ? "succeeded" : "failed";
+  record(ctx, { kind: "progress", schemaVersion: 1, eventId: newId(), runId: ctx.runId, stepId: step.id, agentId: report.agentId, status: report.executionOutcome === "unknown" ? "unresolved" : report.executionOutcome === "cancelled" ? "cancelled" : report.status, qualityVerdict: report.qualityVerdict });
   return report;
 }
 
@@ -398,7 +420,7 @@ export async function runPlan(
   steps: Step[],
   task: string,
   weights: Weights,
-  onStepDone?: (report: StepReport) => void,
+  onStepDone?: (report: StepReport) => unknown,
   ctx?: RunContext
 ): Promise<PlanResult> {
   const context = ctx ?? newRunContext();
@@ -408,6 +430,7 @@ export async function runPlan(
   const reportsById: Record<string, StepReport> = {};
   for (const step of steps) {
     status[step.id] = "waiting";
+    record(context, { kind: "progress", schemaVersion: 1, eventId: newId(), runId: context.runId, stepId: step.id, agentId: null, status: "queued", qualityVerdict: "UNKNOWN" });
   }
 
   let spent = 0;
@@ -420,14 +443,11 @@ export async function runPlan(
     if (!onStepDone) {
       return;
     }
-    try {
-      onStepDone(report);
-    } catch (err) {
-      console.error("onStepDone threw, ignoring: " + shortError(err));
-    }
+    deliver(context, () => onStepDone(report));
   }
 
   while (true) {
+    if (context.signal.aborted) break;
     const ready = getReadySteps(steps, status);
     if (ready.length === 0) {
       break;
@@ -439,6 +459,7 @@ export async function runPlan(
     waves = waves + 1;
 
     for (let i = 0; i < ready.length; i = i + groupSize) {
+      if (context.signal.aborted) break;
       const group = ready.slice(i, i + groupSize);
       const promises: Promise<StepReport>[] = [];
       for (const step of group) {
@@ -471,6 +492,10 @@ export async function runPlan(
   for (const step of notRun) {
     const report = emptyReport(step);
     report.error = reasons[step.id];
+    report.executionOutcome = context.signal.aborted ? "cancelled" : "failed";
+    report.qualityVerdict = "UNKNOWN";
+    if (context.signal.aborted) report.error = "cancelled before dispatch";
+    record(context, { kind: "progress", schemaVersion: 1, eventId: newId(), runId: context.runId, stepId: step.id, agentId: null, status: context.signal.aborted ? "cancelled" : "failed", qualityVerdict: "UNKNOWN" });
     status[step.id] = "failed";
     reportsById[step.id] = report;
     tellListener(report);

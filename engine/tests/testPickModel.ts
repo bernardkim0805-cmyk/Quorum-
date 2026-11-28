@@ -141,7 +141,7 @@ check("countTokens: 8 chars = 2 tokens", countTokens("abcdefgh") === 2, "");
 // --- what your current .env would pick ---
 console.log("");
 console.log("with your .env (PROVIDERS=" + envProviders + "), Balanced:");
-process.env.PROVIDERS = envProviders;
+if (envProviders === undefined) delete process.env.PROVIDERS; else process.env.PROVIDERS = envProviders;
 for (const step of steps) {
   const choice = pickModel(step, inputText, settings[1].weights);
   console.log("  " + pad(step.id + " " + step.type, 14) + choice.model.name);
