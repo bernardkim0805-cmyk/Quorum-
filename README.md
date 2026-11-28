@@ -19,6 +19,12 @@ This repository contains typed interfaces only. It does not run an application a
 
 Shared request, preference, agent, work-item, and plan types live in `src/types.ts`.
 
+## Integration preparation
+
+Bernard's [workspace plans](docs/plans/README.md) cover VoiceOS API/MCP cursor and file capture, user supplied API wrappers, and an ML efficiency checker that consumes the separately owned orchestration algorithm. These are plans and environment templates only.
+
+Use `.env.example` as a template for ignored `.env.local`. Keep all actual API configuration and credentials in `.env.local` or `.local/`; `config/connections.example.json` contains disabled placeholders only.
+
 ## Team workflow
 
 1. Clone the repository and branch from `main` using the owner branch name in the table.

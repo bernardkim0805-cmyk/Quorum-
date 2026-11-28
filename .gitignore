@@ -3,3 +3,18 @@ dist/
 .DS_Store
 *.local
 *.zip
+
+# Credentials and user supplied provider configuration.
+.env
+.env.*
+!.env.example
+.local/
+*.local.*
+secrets/
+credentials/
+*.pem
+*.key
+
+# Local capture data, evaluation runs, and learned artifacts.
+data/
+artifacts/
