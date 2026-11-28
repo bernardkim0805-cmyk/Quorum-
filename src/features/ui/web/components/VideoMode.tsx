@@ -8,6 +8,7 @@ type Recognition = { lang: string; continuous: boolean; interimResults: boolean;
 
 /** Presentation only. Capture, cadence, consent and inference remain in the camera service. */
 export default function VideoMode({ onClose, onPrepare, canPrepare }: { onClose: () => void; onPrepare: (text: string) => Promise<void>; canPrepare: boolean }) {
+  const voiceAction=useRef<(() => void) | null>(null)
   const frame=useRef<HTMLIFrameElement>(null),close=useRef<HTMLButtonElement>(null),recognition=useRef<Recognition | null>(null),voiceTimer=useRef<ReturnType<typeof setTimeout> | null>(null),log=useRef<HTMLDivElement>(null)
   const [messages,setMessages]=useState<Message[]>([]),[brief,setBrief]=useState(''),[text,setText]=useState(''),[tab,setTab]=useState<'chat' | 'workspace'>('chat'),[sending,setSending]=useState(false),[error,setError]=useState(''),[voiceConsent,setVoiceConsent]=useState(false),[listening,setListening]=useState(false),[readAloud,setReadAloud]=useState(false),[voiceStatus,setVoiceStatus]=useState(''),[cameraState,setCameraState]=useState('Camera off')
   function command(action:string,extra:Record<string,unknown>={}) {frame.current?.contentWindow?.postMessage({type:'quorum-camera-command',action,...extra},location.origin)}
@@ -17,10 +18,12 @@ export default function VideoMode({ onClose, onPrepare, canPrepare }: { onClose:
       if(e.origin!==location.origin || e.source!==frame.current?.contentWindow || e.data?.type!=='quorum-camera')return
       const {name,detail}=e.data
       if(name==='quorum:output-cleared')setMessages([])
+      if(name==='quorum:mic-request')voiceAction.current?.()
+      if(name==='quorum:audio-state')setReadAloud(detail?.enabled === true)
       if(name==='quorum:camera-state'){setCameraState(detail?.camera==='off'?'Camera off':detail?.observation==='observing'?'Observing':detail?.observation==='paused'?'Paused · local preview':'Local preview');if(detail?.camera==='off'){recognition.current?.abort();setListening(false)}}
       if(name==='quorum:caption' && typeof detail?.displayText==='string' && detail.displayText.length<=1400){const c=detail as Caption;setMessages(m=>[...m,{id:crypto.randomUUID(),role:'assistant' as const,text:c.displayText+(c.uncertainty?'\n'+c.uncertainty:''),timestamp:c.timestamp}].slice(-20))}
       if(name==='quorum:user-question' && typeof detail?.text==='string' && detail.text.length<=1000)setMessages(m=>[...m,{id:crypto.randomUUID(),role:'user' as const,text:detail.text,timestamp:String(detail.timestamp)}].slice(-20))
-      if(name==='quorum:artifact-request' && typeof detail?.userRequest==='string' && detail.userRequest.length<=1000 && typeof detail.brief==='string' && detail.brief.length<=2000){setBrief(`User request: ${detail.userRequest}\n\nCamera context (sampled and incomplete):\n${detail.brief}\n\nUse only supplied sources; ask for missing notes, requirements or course rules before drafting.`);setTab('workspace')}
+      if(name==='quorum:artifact-request' && typeof detail?.userRequest==='string' && detail.userRequest.length<=1000 && typeof detail.brief==='string' && detail.brief.length<=2000){setBrief(`User request: ${detail.userRequest}\n\nCamera context (sampled and incomplete):\n${detail.brief}\n\nUse supplied visual context as incomplete evidence. Ask only for details essential to this request. Apply course rules to assessed submissions; ordinary explanations and lessons can proceed without unrelated policy questions.`);setTab('workspace')}
     }
     const escape=(e:globalThis.KeyboardEvent)=>{if(e.key==='Escape')onClose()}
     const hidden=()=>{if(document.hidden){recognition.current?.abort();setListening(false)}}
@@ -41,6 +44,7 @@ export default function VideoMode({ onClose, onPrepare, canPrepare }: { onClose:
     r.onend=()=>{setListening(false);if(voiceTimer.current)clearTimeout(voiceTimer.current)}
     try{r.start();setListening(true);setVoiceStatus('Listening · press Stop mic when finished.');voiceTimer.current=setTimeout(()=>r.stop(),30000)}catch{setListening(false);setVoiceStatus('Microphone unavailable. Type your question instead.')}
   }
+  useEffect(()=>{voiceAction.current=voice})
   function trapFocus(e:KeyboardEvent<HTMLElement>){if(e.key!=='Tab')return;const c=Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),textarea,iframe,input'));if(e.shiftKey&&document.activeElement===c[0]){e.preventDefault();c.at(-1)?.focus()}else if(!e.shiftKey&&document.activeElement===c.at(-1)){e.preventDefault();c[0]?.focus()}}
   return <section role="dialog" aria-modal="true" aria-label="Quorum camera mode" onKeyDown={trapFocus} className="fixed inset-2 z-[60] flex flex-col overflow-hidden rounded-[24px] border border-line bg-ground shadow-card sm:inset-5">
     <header className="flex items-center justify-between gap-4 border-b border-line bg-surface px-5 py-3"><div><h2 className="font-semibold text-ink">Camera mode <span className="ml-2 rounded-full bg-acc-wash px-2 py-1 text-xs font-normal text-acc">{cameraState}</span></h2><p className="mt-1 text-xs text-dim">Show your work. Ask as you go.</p></div><button ref={close} type="button" onClick={onClose} className="rounded-full border border-line px-4 py-2 text-sm text-ink">Close & end session</button></header>
@@ -55,4 +59,5 @@ export default function VideoMode({ onClose, onPrepare, canPrepare }: { onClose:
     </div>
   </section>
 }
+
 

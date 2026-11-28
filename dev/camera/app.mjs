@@ -5,15 +5,15 @@ import { createOutputGate, toVoiceOSResult } from './output.mjs'
 const $ = id => document.getElementById(id)
 const asset = path => new URL(path, document.baseURI).href
 const config = await fetch(asset('config')).then(r => r.json())
-if (window.parent && window.parent !== window) document.body.dataset.embedded = 'true'
+if (window.parent && window.parent !== window) { document.body.dataset.embedded = 'true'; $('mic').hidden = false }
 $('allowance').textContent = '5 minutes · 60 calls · $0.50/session · $' + config.limits.totalUsd + ' cumulative camera allowance.'
 const camera = createBrowserCamera($('preview')), outputGate = createOutputGate()
-let enabled = false, session = null, busy = false, starting = false, asking = false, generation = 0, history = '', uploaded = null, pendingQuestion = null, recognizer = null, lastVideoTime = -1, gesturesReady = false, cancellation = Promise.resolve(), lastState = ''
+let enabled = false, session = null, busy = false, starting = false, asking = false, generation = 0, history = '', uploaded = null, pendingQuestion = null, recognizer = null, lastVideoTime = -1, gesturesReady = false, cancellation = Promise.resolve(), lastState = '', captionsEnabled = true
 const artifactEvents = new Set()
 function status(text) { $('status').textContent = text }
 function event(name, detail) {
   window.dispatchEvent(new CustomEvent(name, { detail }))
-  if (window.parent && window.parent !== window && ['quorum:camera-state','quorum:artifact-request','quorum:caption','quorum:output-cleared','quorum:user-question'].includes(name)) window.parent.postMessage({type:'quorum-camera',name,detail},window.location.origin)
+  if (window.parent && window.parent !== window && ['quorum:camera-state','quorum:artifact-request','quorum:caption','quorum:output-cleared','quorum:user-question','quorum:mic-request','quorum:audio-state'].includes(name)) window.parent.postMessage({type:'quorum-camera',name,detail},window.location.origin)
 }
 async function post(path, data) {
   const res = await fetch(asset(path.slice(1)), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Quorum-Token': config.csrf }, body: JSON.stringify(data) })
@@ -86,7 +86,7 @@ function displayResult(result) {
   if (!outputGate.accept(result, result.displayEpoch)) { if (observation.state().running) status('Observing · no new relevant changes.'); return }
   event('quorum:caption',toVoiceOSResult(result))
   $('captionOverlay').textContent = result.presentation?.spokenSummary || result.presentation?.text || result.observations
-  $('captionOverlay').hidden = false
+  $('captionOverlay').hidden = !captionsEnabled
   const p = result.presentation, text = p?.text || result.observations
   const article = document.createElement('article')
   article.textContent = new Date(result.occurredAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}) + '\n' + text + (p?.uncertainty ? '\n' + p.uncertainty : '')
@@ -129,7 +129,10 @@ $('resume').onclick = async () => {
   if (!session || !observation.state().paused || busy || observation.state().analysisBusy) return
   try { await post('/resume', {id:session}); if (!observation.resume()) throw Error('Session expired or previous analysis is finishing.'); status('Observation resumed.'); syncButtons() } catch(e) { await stopAll('resume_failed'); report(e) }
 }
-$('speak').onchange = () => { if (!$('speak').checked) cancelSpeech() }
+$('speak').onchange = () => { if (!$('speak').checked) cancelSpeech(); $('audio').textContent = $('speak').checked ? 'Audio on' : 'Audio off'; event('quorum:audio-state',{enabled:$('speak').checked}) }
+$('audio').onclick = () => { $('speak').checked = !$('speak').checked; $('speak').onchange() }
+$('captions').onclick = () => { captionsEnabled = !captionsEnabled; $('captions').textContent = captionsEnabled ? 'CC on' : 'CC off'; $('captionOverlay').hidden = !captionsEnabled || !$('captionOverlay').textContent }
+$('mic').onclick = () => event('quorum:mic-request',null)
 $('consent').onchange = () => { if (!$('consent').checked) void stopAll('consent_revoked') }
 $('observeConsent').onchange = () => { if (!$('observeConsent').checked) void stopAll('observation_consent_revoked') }
 $('goal').oninput = () => { if (session || starting) void stopAll('goal_changed') }
