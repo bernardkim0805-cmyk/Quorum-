@@ -388,9 +388,9 @@ Keep credentials, private connection settings, captures, files, run data, datase
 |---|---|---|
 | Shared contracts and integration host | On `main`, with stand-in components | `src/types.ts`, `src/features/*/contracts.ts`, [`src/integration/`](src/integration/README.md) |
 | CLI, single-step planner, sequential session, local-model dispatch | Available development path | `main` (`npm run quorum`) |
-| Agent registration and directory (modes, names, logos) | Feature-branch implementation | `bernard/claude` |
-| Routing engine | Feature-branch implementation; core algorithm preserved, product adapters and observations pending | [`engine/` on `bernard/claude`](https://github.com/bernardkim0805-cmyk/Quorum-/tree/bernard/claude/engine); see section 15 |
-| Work sessions and learning policies | Feature-branch implementation | `justin/student-guardrails` |
+| Agent registration and directory (modes, names, logos) | Merged into `main`; real execution adapters still need wiring | `src/features/agents/` from `bernard/claude` |
+| Routing engine | Legacy engine merged into `main`; connected-agent/ML fixes remain on `codex/engine-integration` | [`engine/`](engine/README.md); see section 15 |
+| Work sessions and learning policies | Merged into `main`; guarded host/session integration present | `src/features/environment/`, `src/integration/work-session.ts` from `justin/student-guardrails` |
 | Web UI | Feature-branch implementation; the full inventory above remains planned | `feature/ui` |
 | Python efficiency learner | Offline/shadow implementation | `bernard/codex` |
 | Complete VoiceOS and camera experience | Planned integration | VoiceOS plans on `bernard/claude`; camera on the `Camera` branches |
@@ -400,7 +400,7 @@ Keep credentials, private connection settings, captures, files, run data, datase
 
 **Scope:** document and integrate Sharvesh's existing algorithm. Do not redesign its scoring, quality bars, planning policy, dependency execution, retry selection, cascade, or receipt comparison to close product-integration gaps. No engine implementation is changed by this README.
 
-This source review uses `main` at `bbfa02b` and `engine/` on `bernard/claude` at `98f567e` (2026-11-28). The engine is not currently present on `main`. Links below pin the reviewed source; later engine revisions require another compatibility check.
+This source review uses `main` at `bbfa02b` and `engine/` on `bernard/claude` at `98f567e` (2026-11-28). The reviewed legacy engine is now present on `main` through the `bernard/claude` merge. The newer implementation fixes remain on `codex/engine-integration` and are not part of this merge. The gaps below describe the pinned legacy engine; refresh them when the fixed variant is integrated.
 
 ### Existing algorithm to preserve
 
