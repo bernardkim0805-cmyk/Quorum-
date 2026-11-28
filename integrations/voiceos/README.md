@@ -39,3 +39,9 @@ npm test
 Build output is `desktop/.stage/voiceos-integration/` in the repository. Tests perform the MCP handshake, tool discovery, tool calls, argument validation, and authenticated socket dispatch with synthetic responses. They make no paid model calls. Native app testing and VoiceOS installation are separate verification steps.
 
 The implementation follows the official [VoiceOS integration contract](https://docs.voiceos.com/integrations/build-with-code) and [MCP stdio server documentation](https://ts.sdk.modelcontextprotocol.io/server).
+
+## URL-based connection in VoiceOS 0.1.43
+
+The installed app's current interface is **Apps → Custom → Create**. Its composer accepts an MCP server URL. Run `node integrations/voiceos/http-server.mjs` from the repository to start the local Streamable HTTP adapter; paste the URL it prints into that composer and choose Generate. The actual URL includes a private per-install route stored outside Git in Quorum's private application data. No model API key is used by the URL adapter. Keep this local server running during the demo.
+
+`createQuorumServer` registers the same bounded tools for either stdio or HTTP. Python parallel: a factory returning a configured service. Racket parallel: a function returning handlers in a hash. The HTTP callback accepts only the loopback host, its private route, same-origin or native-client requests, and bounded JSON POST bodies, then delegates to the MCP SDK. Python parallel: validate a request before dispatching; Racket parallel: `cond` followed by handler invocation. Startup prints the local endpoint only after binding succeeds. This adapter was started for the demo; further testing remains stopped at the user's request.
