@@ -154,6 +154,7 @@ test('browser timers and upload send no frames before observation is authorized;
     return {ok:true,json:async()=>path === '/session'?{id:'test-session'}:path === '/analyze'?{occurredAt:new Date().toISOString(),observations:'Visible object',uncertainty:'Uncertain',metrics:{calls:1,sessionUsd:0,totalUsd:0,costUsd:null,costProvenance:'local',latencyMs:1,framesSent:1,evidenceWindowMs:0}}:{stopped:true}}
   }})
   await vm.runInContext('(async()=>{'+source+'})()',context)
+  element('observeConsent').checked=true
   await element('open').onclick()
   for(let i=0;i<20;i++) for(const timer of timers) await timer()
   assert.equal(requests.filter(r=>r.path==='/analyze').length,0)
@@ -178,40 +179,34 @@ test('frame window bounds age, count and bytes, and selects ordered frames inclu
   assert.equal(small.stats().frames,1);assert.equal(small.stats().bytes,6);small.clear();assert.equal(small.stats().bytes,0)
 })
 
-test('observation starts explicitly, samples over time, and submits at most twelve frames every five seconds',async()=>{
-  let time=0,captures=0;const calls=[]
-  const loop=createObservationLoop({now:()=>time,schedule:()=>1,cancelSchedule(){},capture:async()=>{captures++;return {timestamp:new Date(time).toISOString(),data:'frame'+time}},analyze:async frames=>{calls.push({time,frames:structuredClone(frames)});return {}},onResult(){}})
+test('observation samples locally over time but no timer can invoke an executor',async()=>{
+  let time=0,captures=0,calls=0
+  const loop=createObservationLoop({now:()=>time,schedule:()=>1,cancelSchedule(){},capture:async()=>{captures++;return {timestamp:new Date(time).toISOString(),data:'frame'+time}},analyze:()=>{calls++;assert.fail('No timer may analyze')}})
   await loop.tick();assert.equal(captures,0);assert.equal(loop.start(),true);assert.equal(loop.start(),false)
   for(let i=0;i<=120;i++){time=i*500;await loop.tick()}
-  assert.equal(calls.length,12)
-  for(const call of calls){assert.ok(call.frames.length>2 && call.frames.length<=12);assert.ok(Date.parse(call.frames.at(-1).timestamp)-Date.parse(call.frames[0].timestamp)<=30000)}
-  assert.ok(loop.state().frames<=60);loop.stop();assert.equal(loop.state().frames,0)
-  time+=5000;await loop.tick();assert.equal(calls.length,12)
+  assert.equal(calls,0);assert.ok(captures>100);assert.equal(loop.snapshot().length,12);assert.ok(loop.state().frames<=60)
+  loop.stop();assert.equal(loop.state().frames,0);time+=5000;await loop.tick();assert.equal(calls,0)
 })
 
-test('observation does not overlap inference and discards a late result after stop',async()=>{
-  let time=0, release, calls=0, results=0
-  const loop=createObservationLoop({now:()=>time,schedule:()=>1,cancelSchedule(){},capture:async()=>({timestamp:new Date(time).toISOString(),data:'x'}),analyze:()=>{calls++;return new Promise(resolve=>{release=resolve})},onResult(){results++}})
-  loop.start();await loop.tick();time=5000;const pending=loop.tick();await Promise.resolve();await Promise.resolve()
-  time=10000;await loop.tick();assert.equal(calls,1)
-  loop.stop('consent_revoked');release({});await pending
-  assert.equal(results,0);assert.equal(loop.state().bytes,0)
+test('a late local capture is discarded after stop',async()=>{
+  let release
+  const loop=createObservationLoop({schedule:()=>1,cancelSchedule(){},capture:()=>new Promise(resolve=>release=resolve)})
+  loop.start();const pending=loop.tick();loop.stop('consent_revoked');release({timestamp:new Date().toISOString(),data:'x'});await pending
+  assert.equal(loop.state().bytes,0);assert.equal(loop.state().running,false)
 })
 
-test('observation expires, and provider failure stops rather than retries',async()=>{
-  let time=0,calls=0;const reasons=[]
-  const loop=createObservationLoop({now:()=>time,schedule:()=>1,cancelSchedule(){},capture:async()=>({timestamp:new Date(time).toISOString(),data:'x'}),analyze:async()=>{calls++;throw Error('provider_error')},onResult(){},onStop:reason=>reasons.push(reason),onError(){}})
-  loop.start();await loop.tick();time=5000;await loop.tick();assert.equal(calls,1);assert.equal(loop.state().running,false)
-  time=10000;await loop.tick();assert.equal(calls,1)
-  loop.start();time+=300000;await loop.tick();assert.equal(loop.state().frames,0);assert.deepEqual(reasons,['analysis_failed','duration_limit'])
+test('local observation expires and capture failure stops without retries',async()=>{
+  let time=0,captures=0;const reasons=[]
+  const loop=createObservationLoop({now:()=>time,schedule:()=>1,cancelSchedule(){},capture:async()=>{captures++;throw Error('device lost')},onStop:r=>reasons.push(r),onError(){}})
+  loop.start();await loop.tick();await loop.tick();assert.equal(captures,1)
+  loop.start();time=300000;await loop.tick();assert.equal(loop.state().frames,0);assert.deepEqual(reasons,['capture_failed','duration_limit'])
 })
-
 test('pause freezes sampling, expires retained evidence, and resume preserves the original deadline', async()=>{
   let time=0,captures=0,calls=0;const stops=[]
   const loop=createObservationLoop({now:()=>time,schedule:()=>1,cancelSchedule(){},capture:async()=>{captures++;return {timestamp:new Date(time).toISOString(),data:'x'}},analyze:async()=>{calls++;return {}},onResult(){},onStop:r=>stops.push(r)})
-  loop.start();await loop.tick();time=5000;await loop.tick();assert.equal(calls,1)
+  loop.start();await loop.tick();time=5000;await loop.tick();assert.equal(calls,0)
   assert.equal(loop.pause(),true);const count=captures
-  time=10000;await loop.tick();assert.equal(captures,count);assert.equal(calls,1);assert.ok(loop.snapshot().length)
+  time=10000;await loop.tick();assert.equal(captures,count);assert.equal(calls,0);assert.ok(loop.snapshot().length)
   time=36000;await loop.tick();assert.equal(loop.snapshot().length,0)
   assert.equal(loop.resume(),true);await loop.tick();assert.equal(captures,count+1)
   time=300000;await loop.tick();assert.equal(loop.state().running,false);assert.deepEqual(stops,['duration_limit'])
@@ -280,4 +275,5 @@ test('document handoff needs an explicit question and VoiceOS projection omits f
   const projected=toVoiceOSResult(result);assert.equal(projected.destination,'quorum_workspace');assert.equal(projected.requestId,q.questionId)
   assert.ok(!JSON.stringify(projected).includes('private working memory'));assert.equal(projected.frames,undefined)
 })
+
 

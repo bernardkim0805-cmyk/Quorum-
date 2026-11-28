@@ -32,7 +32,7 @@ const server = createServer(async (req, res) => {
   try {
     if (req.headers.host !== new URL(origin).host) throw new CameraError('invalid_host', 403)
     const path = new URL(req.url, origin).pathname
-    if (req.method === 'GET' && path === '/config') return send(200, { csrf, limits: LIMITS, configured: Boolean(process.env.QUORUM_OPENAI_API_KEY), learning: process.env.QUORUM_CAMERA_LEARNING === 'true' })
+    if (req.method === 'GET' && path === '/config') return send(200, { csrf, limits: LIMITS, usage: services.get('openai').usage(), configured: Boolean(process.env.QUORUM_OPENAI_API_KEY), learning: process.env.QUORUM_CAMERA_LEARNING === 'true' })
     if (req.method === 'GET' && (assets.has(path) || path.startsWith('/vendor/'))) {
       let file, mime
       if (assets.has(path)) [file, mime] = assets.get(path)

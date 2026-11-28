@@ -7,6 +7,7 @@ const asset = path => new URL(path, document.baseURI).href
 const config = await fetch(asset('config')).then(r => r.json())
 if (window.parent && window.parent !== window) { document.body.dataset.embedded = 'true'; $('mic').hidden = false }
 $('allowance').textContent = '5 minutes · 60 calls · $0.50/session · $' + config.limits.totalUsd + ' cumulative camera allowance.'
+$('usageMeter').value = Math.min(1, (config.usage?.totalUsd || 0) / config.limits.totalUsd)
 const camera = createBrowserCamera($('preview')), outputGate = createOutputGate()
 let enabled = false, session = null, busy = false, starting = false, asking = false, generation = 0, history = '', uploaded = null, pendingQuestion = null, recognizer = null, lastVideoTime = -1, gesturesReady = false, cancellation = Promise.resolve(), lastState = '', captionsEnabled = true
 const artifactEvents = new Set()
@@ -28,14 +29,13 @@ function speakAnswer(result) {
 }
 function syncButtons() {
   const state = observation.state(), active = state.running || state.paused, unavailable = !config.configured || config.learning
-  $('observe').disabled = unavailable || active || busy || starting || !enabled
-  $('analyze').disabled = unavailable || active || busy || starting
-  $('pause').disabled = !state.running || starting
-  $('resume').disabled = !state.paused || busy || state.analysisBusy || starting || !enabled
-  $('stop').disabled = !session && !active && !starting
-  $('ask').disabled = unavailable || asking || starting || (!state.running && busy) || (state.paused && observation.snapshot().length === 0)
-  $('open').disabled = enabled
-  $('observationState').textContent = state.running ? 'OBSERVING · automatic analysis enabled' : state.paused ? (observation.snapshot().length ? 'PAUSED · preview stays live; no new frames retained or sent automatically. Paused evidence expires within 30 seconds.' : 'PAUSED · visual evidence expired. Resume to capture again.') : 'Observation off · preview and gestures stay local'
+  $('analyze').disabled = unavailable || busy || starting || state.paused
+  $('pause').disabled = !active || starting || state.paused && busy
+  $('pause').textContent = state.paused ? 'Resume' : 'Pause'
+  $('ask').disabled = unavailable || asking || starting || busy || (state.paused && observation.snapshot().length === 0)
+  $('open').disabled = enabled && active || starting
+  $('open').hidden = enabled && active
+  $('observationState').textContent = state.running ? 'Observing locally' : state.paused ? 'Paused' : 'Camera ready'
   const next = JSON.stringify({ camera: enabled ? 'preview' : 'off', observation: state.running ? 'observing' : state.paused ? 'paused' : 'off', busy })
   if (next !== lastState) { lastState = next; event('quorum:camera-state', JSON.parse(next)) }
 }
@@ -62,7 +62,7 @@ async function stopCamera() {
 async function ensureSession(scope) {
   if (config.learning) throw Error('Learning camera context is blocked')
   if (!config.configured) throw Error('OpenAI key is not configured')
-  if (!$('consent').checked) throw Error('Authorize OpenAI transmission first')
+  if (!$('consent').checked) { $('setup').open = true; throw Error('Authorize OpenAI transmission first') }
   if (scope === 'observation' && !$('observeConsent').checked) throw Error('Authorize observation and its temporary frame window first')
   if (!$('goal').value.trim()) $('goal').value = 'Help me understand what I am showing or doing. Ask for missing requirements.'
   if (!session) {
@@ -74,6 +74,7 @@ async function ensureSession(scope) {
 function displayResult(result) {
   const m = result.metrics
   $('usageSummary').textContent = m.calls + '/60 calls · $' + m.sessionUsd.toFixed(3) + ' session · $' + m.totalUsd.toFixed(3) + ' total'
+  $('usageMeter').value = Math.min(1, Math.max(m.calls/config.limits.calls,m.sessionUsd/config.limits.sessionUsd,m.totalUsd/config.limits.totalUsd))
   $('metrics').textContent = m.framesSent + ' frames over ' + (m.evidenceWindowMs / 1000).toFixed(1) + ' s · ' + m.latencyMs + ' ms · ' + m.costProvenance + ' · ' + (m.pricingVersion || '')
   if (result.stale) return
   history = (result.presentation?.memory || result.observations).slice(-2000)
@@ -111,23 +112,31 @@ async function sendFrames(frames, answerQuestion = false) {
 const observation = createObservationLoop({
   limits: config.limits,
   capture: async () => { const frame = await camera.capture(); return { timestamp: frame.timestamp, data: frame.previewUrl } },
-  analyze: async frames => { busy = true; syncButtons(); try { return await sendFrames(frames) } finally { busy = false; syncButtons() } },
-  onResult: displayResult,
   onStop: reason => { cancellation = cancelBackend(reason); syncButtons() },
   onError: report,
 })
-$('open').onclick = async () => { try { uploaded = null; $('still').removeAttribute('src'); $('still').hidden = true; await camera.start(); enabled = Boolean($('preview').srcObject); if (enabled) status('Camera active locally.'); syncButtons() } catch { camera.stop(); report(Error('Camera permission denied or device unavailable')) } }
+$('open').onclick = async () => {
+  if (starting || busy) return
+  starting = true; syncButtons()
+  try {
+    if (!$('observeConsent').checked) { $('setup').open = true; throw Error('Allow temporary local observation in Session setup first.') }
+    uploaded = null; $('still').removeAttribute('src'); $('still').hidden = true
+    await camera.start(); enabled = Boolean($('preview').srcObject)
+    if (enabled) { observation.start(); $('setup').open = false; status('Camera on. Ask when you need help.') }
+    syncButtons()
+  } catch (e) { report(e) }
+  finally { starting = false; syncButtons() }
+}
 $('off').onclick = stopCamera
-$('stop').onclick = () => stopAll()
 $('clear').onclick = clearOutput
 $('pause').onclick = async () => {
+  if (observation.state().paused) {
+    try { if (session) await post('/resume', {id:session}); if (!observation.resume()) throw Error('Session expired. Reopen camera.'); status('Camera on. Ask when you need help.'); syncButtons() } catch(e) { await stopAll('resume_failed'); report(e) }
+    return
+  }
   if (!observation.pause()) return
   cancelSpeech(); pendingQuestion = null; $('questionStatus').textContent = ''; syncButtons()
-  try { if (session) await post('/pause', {id:session}); status('Paused. Ask about the retained scene, or Resume. No new frames are stored.') } catch (e) { await stopAll('pause_failed'); report(e) }
-}
-$('resume').onclick = async () => {
-  if (!session || !observation.state().paused || busy || observation.state().analysisBusy) return
-  try { await post('/resume', {id:session}); if (!observation.resume()) throw Error('Session expired or previous analysis is finishing.'); status('Observation resumed.'); syncButtons() } catch(e) { await stopAll('resume_failed'); report(e) }
+  try { if (session) await post('/pause', {id:session}); status('Paused. Ask about the retained scene, or Resume.') } catch (e) { await stopAll('pause_failed'); report(e) }
 }
 $('speak').onchange = () => { if (!$('speak').checked) cancelSpeech(); $('audio').textContent = $('speak').checked ? 'Audio on' : 'Audio off'; event('quorum:audio-state',{enabled:$('speak').checked}) }
 $('audio').onclick = () => { $('speak').checked = !$('speak').checked; $('speak').onchange() }
@@ -136,26 +145,14 @@ $('mic').onclick = () => event('quorum:mic-request',null)
 $('consent').onchange = () => { if (!$('consent').checked) void stopAll('consent_revoked') }
 $('observeConsent').onchange = () => { if (!$('observeConsent').checked) void stopAll('observation_consent_revoked') }
 $('goal').oninput = () => { if (session || starting) void stopAll('goal_changed') }
-$('observe').onclick = async () => {
-  if (starting || busy || observation.state().running || observation.state().paused) return
-  starting = true; syncButtons()
-  try {
-    if (!enabled) throw Error('Open the camera first')
-    await stopAll('new_observation'); await ensureSession('observation')
-    uploaded = null; $('still').removeAttribute('src'); $('still').hidden = true
-    if (!observation.start()) throw Error('Previous analysis is still finishing. Try again shortly.')
-    $('setup').open = false
-    status('Observing. First useful update follows the initial capture window and processing.')
-  } catch (e) { await stopAll('start_failed'); report(e) }
-  finally { starting = false; syncButtons() }
-}
 async function analyze(answerQuestion = false) {
-  if (busy || starting || observation.state().running || observation.state().paused && !answerQuestion) return
+  if (busy || starting) return
   busy = true; syncButtons(); let selected = []
   const ticket = generation
   try {
-    await ensureSession(observation.state().paused ? 'observation' : 'single')
-    if (observation.state().paused) { selected = observation.snapshot(); if (!selected.length) throw Error('paused_evidence_expired') }
+    const state = observation.state()
+    await ensureSession(state.running || state.paused ? 'observation' : 'single')
+    if (state.running || state.paused) { selected = observation.snapshot(); if (!selected.length) { if (state.paused) throw Error('paused_evidence_expired'); const frame = await camera.capture(); selected = [{timestamp:frame.timestamp,data:frame.previewUrl}] } }
     else if (uploaded) { selected = [uploaded]; uploaded = null; $('still').removeAttribute('src'); $('still').hidden = true }
     else if (enabled) { const frame = await camera.capture(); selected = [{ timestamp: frame.timestamp, data: frame.previewUrl }] }
     else throw Error('Open the camera or upload an image first')
@@ -169,7 +166,7 @@ $('ask').onclick = async () => {
   if (asking || starting) return
   const text = $('question').value.trim(); if (!text || text.length > 1000) { report(Error('invalid_question')); return }
   const state = observation.state()
-  if (!state.running && busy) return
+  if (busy) return
   if (state.paused && !observation.snapshot().length) { report(Error('paused_evidence_expired')); return }
   asking = true; syncButtons()
   try {
@@ -177,7 +174,7 @@ $('ask').onclick = async () => {
     const q = await post('/question', {id:session, text, source:'ui'}); pendingQuestion = q.questionId
     event('quorum:user-question',{text,timestamp:new Date().toISOString()})
     $('question').value = ''; $('questionStatus').textContent = 'Question queued: ' + text
-    if (!state.running) await analyze(true)
+    await analyze(true)
   } catch (e) { report(e) }
   finally { asking = false; syncButtons() }
 }

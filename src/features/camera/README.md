@@ -1,65 +1,16 @@
-# Camera.hybrid: temporal process observation
+# Camera.hybrid — Quorum Camera mode
 
-Camera.hybrid combines local continuous hand-gesture detection with OpenAI image-sequence reasoning while the user works. No Ollama installation is needed for this test interface. Single-image analysis and upload remain available.
+Camera mode is a separate entry point in the current Quorum frontend: **Quorum → Camera mode → questions/captions or a reviewed workspace request**. VoiceOS is optional. It combines continuous local gestures and a short local visual window with explicitly requested OpenAI reasoning. No Ollama setup is required.
 
-## Scope decision
+## Latest product decision
 
-Mars explicitly requested this revision on 2026-11-28 after reviewing the earlier two-frame, on-demand-only implementation. This changes the camera scope: observation can retain a short rolling frame window in memory and request repeated multi-frame analysis after an explicit start. It supersedes the earlier two-frame restriction for this branch. Root README.md remains untouched and still describes the team's more restrictive camera policy; reconcile that policy with this owner-authorized feature before merging it as the team-wide default. This document does not claim the full team approved a new policy.
+Opening the camera starts local observation after the user authorizes its temporary memory. **No timer sends frames to an AI.** Only a typed/spoken question or Analyze action invokes inference. Camera on does not generate unsolicited answers. One Pause/Resume button controls local observation; End session releases the camera. The owner requested this behavior on 2026-11-28.
 
-CameraInputConnection is unchanged. browser.ts remains acquisition-only. The test UI lives in dev/camera. Bernard owns VoiceOS, registration and task routing; Kenneth owns main UI presentation; Justin owns Learning policy. This feature emits observations and controls, without creating an independent assistant or executing external actions.
+Root README.md remains unchanged relative to main. Its section 5 still describes 1–2 on-demand frames and a separately agreed timeline policy. This branch uses an owner-authorized 30-second local window and up to 12 frames per explicit request; reconcile that policy with the team before merging. This document does not assert team-wide approval.
 
-## Setup on Mac or Windows
+## Test the complete app locally (Mac or Windows)
 
-Use Node 24 LTS and Chrome or Edge. From a checkout of Camera.hybrid:
-
-```sh
-npm ci
-npm run camera:assets
-npm run camera
-```
-
-Open http://127.0.0.1:4317 on that same computer. Configure QUORUM_OPENAI_API_KEY privately in ignored .env.local. Never commit or paste the key into chat, logs or browser code. The backend alone reads it and calls OpenAI. No local vision-model server is required. MediaPipe 1.2.3 and gesture model v1 download during asset setup, then run locally.
-
-## Observe a process
-
-1. Open camera and grant permission. This starts preview and local gestures, without sending images to OpenAI.
-2. Explain the project, requirements and what help you want in the goal field. Describe details the camera cannot see.
-3. Check OpenAI transmission consent and the separate observation/temporary-buffer consent.
-4. Click Start observing my process. The window samples at a target of two frames per second; hardware load may lower the rate. At most once every five seconds, it selects up to twelve chronological frames and sends them with the goal and bounded previous observations. API latency adds to the update interval. There is no queue of analyses.
-5. Read concise timestamped captions and answers. Unchanged scenes stay quiet; working memory and metrics stay out of the main feed. Ask questions during observation or pause. Clear output clears only visible text. Previous model-generated memory is fallible and can be corrected; treat suggested mistakes as interpretations requiring review.
-6. Pause observation suspends analysis capture and automatic sends; existing evidence expires within its original 30-second window. Resume preserves the original session deadline and quotas. Stop session / cancel clears the rolling window and aborts the current executor. The camera may remain active locally. Stop camera & clear also releases tracks, clears uploads, textual context and visible results. Hiding the tab, revoking either consent, changing the goal, an error, or reaching the five-minute limit also stops observation. Open palm cancels; thumbs-up grants no approval.
-
-One-shot Analyze now uses one current frame or one uploaded image, and is disabled while observation is running. Uploading an image stops observation, but upload alone makes no AI request.
-
-## Temporal evidence and retention
-
-The in-memory window is limited to 30 seconds, 60 frames and 6,000,000 base64 characters, with the oldest samples evicted first. At most twelve samples spanning no more than 30 seconds enter each API call. The server verifies dimensions (512 pixels per side), ordering, count and evidence-window span. Request sizes, text context and output are bounded. The text summary is capped at 2,000 characters and cleared when the session ends. Up to ten text result entries remain visible until camera clear/page close; raw frames never enter history or telemetry.
-
-This is sampled video understanding through ordered images, not native video-file ingestion, recording or analysis of every webcam frame. Fast, hidden and out-of-frame actions can be missed. It does not measure physical dimensions or guarantee recognition of arbitrary activity. The first update typically needs the initial five-second capture window plus inference time. Long-term process memory is a fallible text summary, not a retained full-session video.
-
-Frames/video are never written to disk. The rolling window clears immediately on stop; already-sent requests cannot be recalled. OpenAI uses store:false, which does not guarantee zero provider retention. Camera images leave the computer only for a one-shot action or the explicitly authorized observation session. There is no inference merely from opening the camera or enabling local gestures.
-
-## Usage, costs and security
-
-Five-minute sessions; 60-call maximum; at least five seconds between starts; one inference in flight. Paid limits stay $0.50 per session and $1 cumulative camera allowance. Each call reserves $0.05 in ignored .local/camera-budget.json before dispatch. Provider-reported tokens replace that reservation with the list-price estimate; unknown/aborted outcomes keep the reservation. Never delete this ledger to continue testing, or run multiple servers against it. These are camera-side controls, not account-wide billing caps. Observation stops on a limit or provider error instead of retrying or changing providers.
-
-OpenAI pricingVersion is openai-terra-list-2026-11, adjacent to the $1/M input and $5/M output rates in executors.mjs. Metrics report cost provenance, price version, token counts, calls, evidence span, frame count, bytes, latency, session cost and cumulative cost. List-price estimates are not actual invoices after credits. Unknown counts remain null.
-
-The test server exposes only the explicitly configured OpenAI connection, named demo-openai; it does not claim this development connection is registered automatically. The injected VisionExecutor interface remains available for the real host to supply its connected, authorized agent. The older local executor remains a separately injectable adapter, but is not a setup requirement, UI choice or automatic fallback.
-
-Learning mode remains blocked before executor dispatch. No identity, emotion, attention, sensitive-trait, grading or quiz inference is permitted. Gestures cannot authorize paid actions or unlock assessed work. Hand landmarks stay in the camera pipeline. Host/Origin checks, CSRF token, CSP, loopback binding, asset allowlist, fixed errors, bounded bodies and key redaction remain. This server is for one trusted local user, not public deployment.
-
-## Host integration and tests
-
-connectCameraEvents forwards gesture metadata, cancel controls, state, artifact requests and VisualResult events. VisualResult now includes scope (single or observation), timestamped evidence, executorId and evidenceWindowMs. The host decides how results reach its UI and VoiceOS. The camera does not independently make VoiceOS speak.
-
-Run npm run check, npm test and npm run test:camera. Unit tests cover the multi-frame cap, ordered evidence, consent scope, bounded window, call cadence, no overlap, memory clearing, no retry, timeout/end-of-session, stale-result suppression, cost reservations, Learning and gestures. Browser smoke tests use a synthetic webcam; physical gestures and complex-project reasoning need user acceptance testing on the actual laptop.
-
-## Integrated Camera mode (Quorum frontend)
-
-Camera mode is available from the Quorum app button. It is a separate session view: live video and camera controls, concise captions, and a workspace request side panel. It reuses the same camera service through a same-origin, allowlisted loopback bridge, rather than duplicating perception or exposing a provider key. Parent/iframe messages check both source window and origin. Only captions and explicit artifact briefs cross that presentation boundary; raw frames and internal model memory do not.
-
-For a full browser preview with the real desktop backend (not sample orchestration), install dependencies once:
+Use Node 24 and Chrome/Edge. Check out Camera.hybrid, then:
 
 ```sh
 npm ci
@@ -67,14 +18,50 @@ npm --prefix engine ci
 npm --prefix engine run build
 npm --prefix src/features/ui/web ci
 npm run camera:assets
+```
+
+Put `QUORUM_OPENAI_API_KEY` only in ignored `.env.local` at the repository root. Never commit, paste into chat, or put it in a frontend variable. Stop other camera servers, then:
+
+```sh
 npm run camera:preview
 ```
 
-Stop other camera servers before this command. Open http://127.0.0.1:4320 and choose **Camera mode**. This local development harness uses the existing server-side key in ignored `.env.local` to create a private registered preview connection under `.local/camera-preview/`. No key entry in the frontend is necessary. The camera child service uses port 4319. Nothing captures or invokes AI until the user acts and consents.
+Open http://127.0.0.1:4320 and select **Camera mode**. The preview uses a private server-side registered connection under ignored `.local/camera-preview/`; no key entry in the frontend is needed. The child camera service uses port 4319. The normal published Mac beta has camera permission disabled and does not contain this branch; test this browser preview rather than the existing installer.
 
-The development harness explicitly enables loopback-only development access to the existing desktop backend. Production/packaged cookie authentication is unchanged. It must never bind to a public interface or be deployed. The published Mac beta does not include this branch; its Electron permissions currently disable camera, so test this browser preview rather than assuming the published installer supports Camera mode.
+The preview enables only loopback development access to the real desktop backend. Production cookie authentication is unchanged. Never deploy this development harness or bind it publicly. Larger requests reuse Quorum's existing planner, approval screen, connected adapter and Markdown result flow.
 
-During the combined preview the cumulative allowance is divided into **$0.75 camera + $0.25 workspace**. Camera also retains its $0.50/session, five-minute and 60-call limits. Workspace calls allow only the configured Terra model, bound text input and output, reserve $0.10 per paid attempt and settle reported tokens using the versioned $1/$5 per-million estimate. Failures retain reservations; no ledger reset on UI clear. The two private ledgers persist across restarts. Standalone `npm run camera` retains its original $1 camera-only allowance. Never run multiple servers/processes against those ledgers or alternate harnesses to evade the allowance.
+For the standalone camera harness, `npm run camera` serves http://127.0.0.1:4317. The integrated Camera mode is the intended full-app testing path.
 
-Ask an explicit long-document question to produce a draft brief in the side panel. Review it, add complete sources and click **Prepare workspace plan**. Planning may use API tokens. The camera view closes, releasing capture; the ordinary Quorum approval UI shows the plan. Approve to execute, then view/save the real Markdown result. No camera update auto-launches a workspace task. Existing course rules and user review still apply. See [UI_HANDOFF.md](UI_HANDOFF.md) for the exact controls, contracts and testing sequence.
+## Controls
 
+- Review Session setup & privacy. Authorize the temporary local visual window before Open camera; separately authorize OpenAI frame transmission before asking for analysis.
+- Open camera starts preview, local gestures and bounded local sampling. No inference starts from opening it or waiting.
+- Type a question and Send, or press Microphone. First microphone use asks permission for browser speech processing, which may send audio to the browser's speech service. A recognized utterance is submitted as the explicit camera question. No OpenAI transcription key/service is used. Browser support varies; OS/VoiceOS dictation and typing remain fallbacks.
+- Pause/Resume is one button. Pause stops new analysis samples and aborts inference; the local preview/gestures remain live. Existing evidence expires within its original 30-second window. Asking about still-retained paused evidence is an explicit paid action. Resume preserves deadline, counts and budget.
+- CC toggles overlay captions. Audio toggles short read-aloud using only device voices reporting `localService:true`. No paid TTS or continuous audio conversation. Closing/hiding the view, ending the camera or stopping the microphone aborts listening.
+- Clear output clears captions/conversation, keeping session memory and spending counters. End session stops capture, cancels inference and clears visual context. A close, consent withdrawal, expiry, provider error or limit also stops observation.
+- Thumbs-up emits metadata only. Open palm cancels observation and emits host cancel; neither approves spending, plans or quizzes.
+
+The primary UI shows a small allowance bar, not raw call/token/cost counters. Optional Session details exposes diagnostics. Only useful timestamped answers appear; internal working memory and raw frames never appear in chat.
+
+## Larger outputs
+
+An explicit essay/lesson/notes request can populate an editable brief in Workspace. Add complete readable sources and click Prepare workspace plan. Camera mode closes, then Quorum shows its normal approval screen before execution. Planning itself may consume tokens. Camera updates never launch agents automatically. Ordinary explanations and lessons do not require irrelevant policy questions; actual assessed work remains subject to host/course rules.
+
+A draft brief is not a completed document. Camera sampling does not retain every page or guarantee small-text transcription. A complete deliverable needs adequate source material. No independent editor, agent router, quiz bypass or orchestration engine is implemented here.
+
+## Evidence, privacy and resources
+
+Local sampling targets two frames/second. Keep at most 30 seconds, 60 frames and 6,000,000 base64 characters in browser memory. Each explicit analysis selects up to 12 chronological images, with at most 512 pixels per side, plus a bounded 2,000-character running summary and the user's question. This is temporal reasoning over video samples, not native video-file upload, recording or analysis of every frame. Fast or obscured actions may be missed.
+
+Frames/video are never saved to disk. Stop clears the window; already-sent data cannot be recalled. OpenAI uses `store:false`, which does not guarantee zero provider retention. Learning camera context remains blocked. No identity, emotion, attention, grading or quiz-answer inference. CameraInputConnection is unchanged and browser.ts stays acquisition-only.
+
+Five-minute camera sessions, at least five seconds between paid request starts, 60 calls and $0.50/session. Standalone camera cumulative allowance is $1. The combined preview divides that into **$0.75 camera + $0.25 workspace**. Each paid camera call reserves $0.05; preview workspace calls reserve $0.10, use only Terra and bound text/output. Reported tokens settle reservations with versioned list-price estimates; failures/unknown counts retain reservations. Ledgers persist in `.local/`; never delete them or run multiple processes against them to continue testing. Clear output and Pause never reset spending.
+
+OpenAI executor pricingVersion is `openai-terra-list-2026-11`, beside $1/M input and $5/M output. Estimates are not invoices after credits. Metrics preserve provenance, version, tokens, latency and evidence span. The server is loopback-only with Host/Origin checks, CSRF, CSP, an asset allowlist, bounded bodies and fixed errors. Credentials stay server-side. The older Ollama executor remains injectable but is not a UI choice, setup dependency or automatic fallback. The real host can inject the user's registered VisionExecutor.
+
+## Verification and integration
+
+Run `npm run check`, `npm test`, `npm run test:camera`, and the frontend build. Unix permission/shebang checks require a Unix runner. Browser smoke tests use synthetic camera content and simulated recognition; physical webcam, gestures, microphone recognition and device voices require acceptance on Bernard's Mac.
+
+See [UI_HANDOFF.md](UI_HANDOFF.md) for controls, event fields and owner boundaries. The camera emits observations, questions, artifact briefs and cancel metadata. Bernard owns automatic VoiceOS/MCP bridging and connected-agent registration; Kenneth owns the final main UI; Justin owns assessed Learning policy. This source branch is not merged into main or included in the published installer.

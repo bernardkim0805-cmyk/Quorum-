@@ -23,11 +23,11 @@ export function createFrameWindow({ windowMs = 30000, maxFrames = 60, maxBytes =
   }
 }
 
-/** Explicit start is the only authorization to run this scheduler. No retry or queued analyses. */
-export function createObservationLoop({ capture, analyze, onResult, onStop = () => {}, onError = () => {}, now = () => performance.now(), schedule = setInterval, cancelSchedule = clearInterval, limits = {} }) {
-  const options = { sampleMs: 500, intervalMs: 5000, durationMs: 300000, windowMs: 30000, bufferFrames: 60, bufferBytes: 6000000, maxFrames: 12, ...limits }
+/** Local-only capture scheduler. Inference is invoked separately by an explicit user question. */
+export function createObservationLoop({ capture, onStop = () => {}, onError = () => {}, now = () => performance.now(), schedule = setInterval, cancelSchedule = clearInterval, limits = {} }) {
+  const options = { sampleMs: 500, durationMs: 300000, windowMs: 30000, bufferFrames: 60, bufferBytes: 6000000, maxFrames: 12, ...limits }
   const window = createFrameWindow({ windowMs: options.windowMs, maxFrames: options.bufferFrames, maxBytes: options.bufferBytes })
-  let running = false, paused = false, epoch = 0, timer = null, started = 0, lastSample = -Infinity, lastAnalysis = 0, captureBusy = false, analysisBusy = false
+  let running = false, paused = false, epoch = 0, timer = null, started = 0, lastSample = -Infinity, captureBusy = false
   function stop(reason = 'stopped') {
     if (!running && !paused) { window.clear(); return false }
     running = false; paused = false; epoch++; cancelSchedule(timer); timer = null; window.clear(); onStop(reason); return true
@@ -43,30 +43,20 @@ export function createObservationLoop({ capture, analyze, onResult, onStop = () 
       catch (e) { if (running && ticket === epoch) { stop('capture_failed'); onError(e) } }
       finally { captureBusy = false }
     }
-    if (!running || ticket !== epoch || analysisBusy || now() - lastAnalysis < options.intervalMs) return
-    const selected = window.select(now(), options.maxFrames)
-    if (selected.length < 2) return
-    analysisBusy = true; lastAnalysis = now()
-    try {
-      const result = await analyze(selected)
-      if (running && ticket === epoch) onResult(result)
-    } catch (e) { if (running && ticket === epoch) { stop('analysis_failed'); onError(e) } }
-    finally { selected.length = 0; analysisBusy = false }
   }
   return {
     start() {
-      if (running || paused || captureBusy || analysisBusy) return false
-      window.clear(); running = true; epoch++; started = now(); lastSample = -Infinity; lastAnalysis = now()
+      if (running || paused || captureBusy) return false
+      window.clear(); running = true; epoch++; started = now(); lastSample = -Infinity
       timer = schedule(() => { void tick() }, options.sampleMs); return true
     },
     pause() { if (!running) return false; running = false; paused = true; epoch++; return true },
     resume() {
-      if (!paused || analysisBusy || captureBusy) return false
+      if (!paused || captureBusy) return false
       if (now() - started >= options.durationMs) { stop('duration_limit'); return false }
-      paused = false; running = true; epoch++; lastSample = -Infinity; lastAnalysis = now(); return true
+      paused = false; running = true; epoch++; lastSample = -Infinity; return true
     },
-    snapshot: () => window.select(now(), options.maxFrames),
-    stop, tick,
-    state: () => ({ running, paused, analysisBusy, ...window.stats() }),
+    snapshot: () => window.select(now(), options.maxFrames), stop, tick,
+    state: () => ({ running, paused, analysisBusy: false, ...window.stats() }),
   }
 }

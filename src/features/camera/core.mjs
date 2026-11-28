@@ -116,5 +116,5 @@ export function createVisionService({ executor, ledgerPath, now = Date.now, lear
     } catch (e) { if (controller.signal.aborted) throw new CameraError('cancelled_or_timeout', 502); if (e instanceof CameraError) throw e; throw new CameraError('provider_unavailable', 502) }
     finally { clearTimeout(timer); active = false; s.busy = false; s.controller = null }
   }
-  return { start, stop, analyze, question, interrupt, resume, latest }
+  return { start, stop, analyze, question, interrupt, resume, latest, usage: () => ({ totalUsd: ledger.reservedOrSpentUsd }) }
 }

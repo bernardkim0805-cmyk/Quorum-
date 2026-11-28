@@ -23,3 +23,16 @@ test('preview pricing settles reported tokens and rejects unsupported models and
   assert.equal(calls,1)
 })
 
+
+test('preview auth is development-only, validates the browser Host, and rejects cross-origin writes',async()=>{
+  const {authorizedDesktopRequest}=await import('../src/features/ui/web/lib/desktop-auth.ts')
+  const previous={node:process.env.NODE_ENV,preview:process.env.QUORUM_CAMERA_PREVIEW,token:process.env.QUORUM_DESKTOP_TOKEN}
+  try{
+    process.env.QUORUM_CAMERA_PREVIEW='1';process.env.NODE_ENV='development';delete process.env.QUORUM_DESKTOP_TOKEN
+    const request=(host:string,origin:string)=>new Request('http://localhost:4320/api/desktop',{method:'POST',headers:{host,origin}})
+    assert.equal(authorizedDesktopRequest(request('127.0.0.1:4320','http://127.0.0.1:4320')),true)
+    assert.equal(authorizedDesktopRequest(request('127.0.0.1:4320','https://evil.example')),false)
+    assert.equal(authorizedDesktopRequest(request('evil.example','http://evil.example')),false)
+    process.env.NODE_ENV='production';assert.equal(authorizedDesktopRequest(request('127.0.0.1:4320','http://127.0.0.1:4320')),false)
+  }finally{for(const [key,value] of [['NODE_ENV',previous.node],['QUORUM_CAMERA_PREVIEW',previous.preview],['QUORUM_DESKTOP_TOKEN',previous.token]] as const){if(value===undefined)delete process.env[key];else process.env[key]=value}}
+})
