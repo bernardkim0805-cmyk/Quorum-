@@ -26,3 +26,7 @@ The native window previously waited for a renderer-ready IPC signal which did no
 `enqueueVoice` validates IDs/actions, bounds pending work, and creates a reply promise with an explicit unknown-outcome timeout. Python parallel: a dictionary of futures; Racket parallel: a hash of reply channels. `nextVoiceCommands` delivers each entry once; Python: mark delivered before returning; Racket: update the entry before sending it. `finishVoiceCommand` resolves only a delivered entry and clears its timeout. Python: resolve a matching future; Racket: place the reply on the matching channel.
 
 The desktop API adds three authenticated inbox actions. Its existing session cookie, origin check, and body-size limit remain in force. The renderer's voice effect polls this inbox, routes requests through the current live/demo handler, and acknowledges the result. UI pseudocode: `receive -> active workspace handler -> update chats -> acknowledge`. Network retries fetch new commands; they never resubmit delivered work. The preload now exposes only the fixed integration-folder action.
+
+## Replacing a desktop build
+
+Quit Quorum and replace the entire `.app` bundle when installing a new build. Do not merge the old and new `Contents/Resources/server` directories. Old Next route files can remain after a directory merge and take precedence over new generated files, leaving an old UI without the current voice handler. User data is outside the app bundle and survives replacement. The local installation was replaced as a complete bundle to remove this mixed-build failure.
