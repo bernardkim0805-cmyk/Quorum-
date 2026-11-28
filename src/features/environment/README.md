@@ -1,5 +1,17 @@
 # VoiceOS environment and academic integrity
 
+## Runtime setup
+
+See [Academic integrity and privacy](../student-guardrails/README.md#academic-integrity-and-privacy) for the host's disclosure and output review requirements.
+
+Pass the planner's `OrchestrationPlan` to `createWorkSession` in `session.ts` with the host's policies, approved context, dispatch callback, and output reviewer. The session calls `prepareWorkItem` in `runtime.ts` to produce separate system and user messages for eligible items. Blocked, locked, and guidance-only items skip the model call. The demo reviewer accepts known fixture output. The production host must supply a real reviewer. See the [student guardrails contract](../student-guardrails/README.md) for the full dispatch rules.
+
+Copy the root `.env.example` to `.env` for local development and fill in the keys for the providers you use. Configure the backend launcher to load that file, or inject the keys through its existing environment or secret store. In the backend API wrapper, call `createProviderCredentials(process.env)` and resolve the key for the chosen provider immediately before the API call. Only the selected provider's key is required. Keep this adapter server-side and pass its return value directly to the provider client.
+
+`runtime.ts` uses the patched student guardrail evaluator for the dispatch path. The original prompt builder below can still be used by callers that already depend on it.
+
+## Original prompt builder
+
 VoiceOS supplies the same workspace rules to each agent. The host adds the assigned slice and the authorized context from the hover selection, voice transcript, and completed dependencies.
 
 1. Classify each task slice as setup, learning, or unclassified using the assignment requirements. For example, creating a permitted folder scaffold can be setup while implementing the algorithm being assessed is learning.
@@ -10,4 +22,4 @@ VoiceOS supplies the same workspace rules to each agent. The host adds the assig
 
 For the demo, use an assignment that permits setup help and coaching. Ask VoiceOS to help build it without doing the learning part. Show the setup slice run, show the solution slice stay locked, then complete the quiz and show the same slice become eligible for delivery.
 
-These modules are ready for the MVP host to import. The VoiceOS connection, quiz verification, and output enforcement are integration points because the current checkout contains only the team contracts and this environment module.
+See the [root merge handoff](../../../README.md#merge-handoff) for the live VoiceOS connection, provider dispatch, general workspace mode, and quiz integration points.

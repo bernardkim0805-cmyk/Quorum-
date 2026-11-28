@@ -1,0 +1,84 @@
+import type { OrchestrationPlan, WorkItem } from '../../types.js'
+import type { StudentGuardrailContext } from '../student-guardrails/contracts.js'
+import { evaluateStudentGuardrails } from '../student-guardrails/implementation.js'
+
+const providerKeyNames = {
+  anthropic: 'ANTHROPIC_API_KEY',
+  gemini: 'GEMINI_API_KEY',
+} as const
+
+export type ModelProvider = keyof typeof providerKeyNames
+
+/** Server-side placeholder for the credentials adapter used by the API wrapper. */
+export function createProviderCredentials(env: Readonly<Record<string, string | undefined>>) {
+  return {
+    getApiKey(provider: ModelProvider): string {
+      const name = providerKeyNames[provider]
+      const key = env[name]?.trim()
+      if (!key) throw new Error(`Missing provider configuration: ${name}`)
+      return key
+    },
+  }
+}
+
+export interface WorkItemContext {
+  transcript?: string
+  selectedFile?: { path: string; excerpt: string }
+  upstreamSummaries?: readonly string[]
+}
+
+export interface ContextDisclosure {
+  transcript?: boolean
+  selectedFile?: boolean
+  upstreamSummaries?: boolean
+}
+
+type WorkItemPolicy = Pick<StudentGuardrailContext, 'workKind' | 'assignmentPolicy' | 'quizPass'>
+
+/** Prepare one item from the existing planner's output for the dispatch host. */
+export function prepareWorkItem(
+  plan: OrchestrationPlan,
+  itemId: WorkItem['id'],
+  policy: WorkItemPolicy,
+  context: WorkItemContext,
+  approveContext?: () => ContextDisclosure,
+) {
+  const item = plan.workItems.find(candidate => candidate.id === itemId)
+  if (!item) throw new Error(`Work item is missing from the plan: ${itemId}`)
+
+  const decision = evaluateStudentGuardrails({
+    ...policy,
+    requestId: plan.requestId,
+    itemId: item.id,
+  })
+  if (decision.status === 'blocked') return { status: 'blocked' } as const
+  if (decision.status === 'locked') return { status: 'locked' } as const
+  if (decision.status === 'guidance-only') return { status: 'guidance-only' } as const
+  const disclosure = approveContext?.() ?? {}
+  const selectedFile = disclosure.selectedFile === true ? context.selectedFile : undefined
+
+  return {
+    status: decision.status,
+    agentId: item.assignedAgentId,
+    system: plan.tradeoff
+      ? [
+          decision.systemPrompt,
+          `The student chose ${plan.tradeoff.qualityPercent}% project quality and ${plan.tradeoff.tokenEfficiencyPercent}% token efficiency.`,
+          'Use this balance to guide effort and concision within the assigned scope and all host restrictions.',
+        ].join('\n')
+      : decision.systemPrompt,
+    user: JSON.stringify({
+      requestId: plan.requestId,
+      itemId: item.id,
+      title: item.title,
+      description: item.description,
+      transcript: disclosure.transcript === true ? context.transcript?.slice(0, 4_000) : undefined,
+      selectedFile: selectedFile && {
+        excerpt: selectedFile.excerpt.slice(0, 8_000),
+      },
+      upstreamSummaries: disclosure.upstreamSummaries === true
+        ? context.upstreamSummaries?.slice(0, 10).map(summary => summary.slice(0, 1_000))
+        : undefined,
+    }),
+  }
+}

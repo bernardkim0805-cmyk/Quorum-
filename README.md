@@ -1,10 +1,55 @@
-# Quorum Contracts MVP
+# Quorum MVP and branch handoff
 
-A UI-free contract repository for independently building the Quorum agent orchestration system.
+Quorum is a VoiceOS-first workspace for coordinating AI agents. A user describes a goal while pointing at relevant work. Quorum turns that goal into dependent tasks, routes each task to an agent, and shares approved results across the plan. The user can steer the tradeoff between project quality and token efficiency.
 
-This repository contains typed interfaces only. It does not run an application and does not include implementations, mocks, or UI code.
+The intended UI feels like a group chat with a shared task plan, progress updates, and results. Student assignments are one workflow. They add course-specific restrictions and a quiz gate for assessed code. The runnable branch demo covers that workflow.
 
-## Features
+## Run the local demo
+
+```bash
+npm install
+npm run demo
+```
+
+The CLI uses a sample final transcript and selected file excerpt. It prints the agent assignments, runs setup, and asks a quiz question before releasing the weighted-grade implementation. After a correct answer, it runs a review agent that executes a check against the generated demo artifact. You can supply a transcript and quiz choice to reproduce either path.
+
+```bash
+npm run demo -- "Use twenty percent quality and eighty percent token efficiency" b
+npm run demo -- "Use sixty percent quality and forty percent token efficiency" a
+```
+
+The demo uses local, deterministic agents for a predefined assignment. Live VoiceOS capture and provider calls enter through the transcript and dispatch interfaces. The host supplies course policy, approved context, reviewed quizzes, and assignment steps. The session runs dependencies serially, enforces quiz gates before dispatch, and passes completed dependency summaries to the next agent.
+
+## Merge handoff
+
+This checkout includes Justin's environment and guardrail work plus local integration fixtures. Review the following seams when merging the team branches.
+
+| Owner | What this checkout has | What connects at merge |
+|---|---|---|
+| Bernard | A final-transcript input, synthetic selected-file excerpt, dispatch callback, and server-side credential lookup | Connect VoiceOS MCP and cursor/file capture to the transcript and approved context. Connect the multi-API wrapper to dispatch. Feed measured usage into the efficiency checker. |
+| Sharvesh | A predefined dependency graph and a fallback planner with fixed quality scores and token estimates | Supply work division and model routing through `OrchestrationAlgorithm.createPlan`. Use measured costs, tokens, and model benchmarks when available. |
+| Kenneth | UI contracts and terminal output | Connect chat, plan progress, approved artifacts, and user preferences to the UI. Coordinate video production with the team. |
+| Justin | Prompt construction, context disclosure, output review boundary, and assignment-policy enforcement | Keep the policy boundary host-side. Wire the production host's authorization and reviewer into the session. Define the general-workspace policy alongside the assignment policy. |
+| Mars | A reviewed multiple-choice fixture and an in-memory quiz gate | Connect learn-isolation, teaching, quiz verification, and camera input. Keep camera signals out of grading and unlock decisions. Replace demo-only quiz state with verified host state. |
+
+### Request and dispatch lifecycle
+
+1. VoiceOS captures a request and any approved selected context. Call [`planVoiceRequest`](src/features/voice/preferences.ts) with a final transcript, request defaults, connected agents, and the planner. For a preference-only utterance, use `applyVoicePreferences` and let the host save the result.
+2. The planner returns an `OrchestrationPlan` with stable request and work item IDs, assignments, estimated tokens, and optional `dependsOn` IDs. The CLI's [fallback planner](src/features/algorithm/planner.ts) routes a fixed list of steps. The merge should supply real task decomposition.
+3. The host opens a [work session](src/features/environment/session.ts) with the plan, trusted per-item policy, approved context, the dispatcher, and review controls. It runs dependencies serially and skips model calls for blocked, guidance-only, and locked items.
+4. For eligible items, [`prepareWorkItem`](src/features/environment/runtime.ts) builds separate system and user messages. Optional transcript text, selected excerpts, and upstream summaries require host approval. Resolve provider keys inside the backend wrapper using `.env.example` as the configuration template.
+5. Dispatch returns a summary and artifact. The host reviewer must approve both before the session releases either or makes the summary available to downstream work. A refused review leaves the item withheld. In assignment mode, verified quiz progress can unlock only the matching work item.
+
+### Placeholders to resolve
+
+- **General workspace.** The product scope includes everyday collaboration. The current session forwards through the assignment evaluator and has no explicit general-workspace mode. Select workspace mode from trusted host state. Apply common privacy and output controls in both modes, and apply course rules and quiz gates in assignment mode.
+- **Live capture and execution.** The CLI supplies sample inputs and deterministic outputs. The production host owns VoiceOS event wiring, selected context approval, provider selection, credential injection, and a real output reviewer.
+- **Efficiency.** A spoken “40% token efficient” means 40% efficiency and 60% quality. The split changes routing in the fallback planner. A token budget is a separate estimate constraint. Actual token usage, cost, latency, and supported parallel execution remain integration work.
+- **Session storage.** Plans, results, and quiz attempts are in memory. The CLI shows output in the terminal. Shared task state, durable quiz attempts, and any workspace file writes belong to the production host. Review state and quiz answers stay on the server.
+
+See the [environment integration guide](src/features/environment/README.md) and [academic integrity and privacy rules](src/features/student-guardrails/README.md) for the host-side controls.
+
+## Feature contracts
 
 | Feature | Contract | Owner branch |
 |---|---|---|
@@ -21,13 +66,11 @@ Shared request, preference, agent, work-item, and plan types live in `src/types.
 
 ## Team workflow
 
-1. Clone the repository and branch from `main` using the owner branch name in the table.
-2. Add your implementation beside the contract in your feature folder.
-3. Preserve existing exported names and shared types unless coordinated.
-4. Keep implementation dependencies inside the feature branch.
-5. Open a pull request for integration review.
+1. Check the shared contracts and the owner handoff above before integrating a feature branch.
+2. Connect the production component at the existing boundary. Coordinate changes to exported interfaces with the branches that consume them.
+3. Run `npm run check` and both demo commands before opening the integration pull request. The correct answer should release the artifact and run the review. The wrong answer should leave implementation locked and review waiting.
 
-Contributors with write access can push their feature branches to this repository. Other contributors can fork this public repository, push branches to their forks, and open pull requests against `main`. The branch names in the table are suggestions; each branch name must be unique within its repository. This scaffold does not provide user accounts, isolated data, or a running application.
+Contributors with write access can push their feature branches to this repository. Other contributors can fork this public repository, push branches to their forks, and open pull requests against `main`. The branch names in the table are suggestions and must be unique within the repository.
 
 ## Download source
 

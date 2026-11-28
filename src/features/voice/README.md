@@ -14,3 +14,11 @@ Implement `VoiceOSConnection` from `contracts.ts`.
 - Map finalized speech into a `UserRequest` in the integration layer.
 
 Do not add React, DOM, or UI code to this folder.
+
+## Spoken planning preferences
+
+Say “40% token efficient,” “sixty percent on the quality of the project,” or “60% quality and 40% token efficiency.” A single percentage sets the other share automatically. Give whole percentages from zero to 100. An inconsistent split needs clarification before planning.
+
+For a task transcript, the VoiceOS host calls `planVoiceRequest` with the current request defaults, available agents, and existing algorithm. The adapter waits for a final transcript, then sends the exact split and matching preset to the planner. Show the returned split so the student can verify it. For a settings-only utterance, call `applyVoicePreferences` and save the returned preferences for the next task.
+
+The percentages are planning weights. The token budget and parallel-agent limit remain independent controls.
