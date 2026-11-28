@@ -3,15 +3,25 @@
 // Mock by default (no API calls). RUN_REAL=true makes real calls for the last
 // part: split + run one teaching task.
 //
-// The failure test uses TIMEOUT_MS=1, which cuts every call off before it
-// reaches the provider, so it costs nothing.
+// The failure test plugs in an API adapter that always times out, so it makes
+// no network calls at all.
 
 import "dotenv/config";
 import { runPlan, getReadySteps, buildInput, pickBackup } from "../src/runPlan.js";
 import type { StepReport, StepStatus } from "../src/runPlan.js";
 import { splitTask, examplePlan } from "../src/splitter.js";
 import { models } from "../src/models.js";
+import { toCandidate, setConnectedAgents, agentsFromEnv } from "../src/agents.js";
+import { setAdapter } from "../src/adapters.js";
+import { newRunContext } from "../src/events.js";
+import type { AttemptEvent } from "../src/events.js";
 import type { Step, Weights } from "../src/types.js";
+
+// A table row as the connected candidate the engine would route to.
+function asCandidate(name: string) {
+  const m = models.find((x) => x.name === name)!;
+  return toCandidate({ agentId: "fixture:" + name, provider: "custom-api", mode: "api-key", modelId: name, apiProvider: m.provider, enabled: true, available: true });
+}
 
 const REAL = process.env.RUN_REAL === "true";
 const BALANCED: Weights = { quality: 0.4, cost: 0.4, speed: 0.2 };
@@ -87,26 +97,26 @@ async function main() {
       input.trim().endsWith("YOUR STEP: " + plan[3].description),
     ""
   );
-  process.env.MAX_DEP_CHARS = savedEnv.MAX_DEP_CHARS;
+  if (savedEnv.MAX_DEP_CHARS === undefined) delete process.env.MAX_DEP_CHARS; else process.env.MAX_DEP_CHARS = savedEnv.MAX_DEP_CHARS;
 
   // pickBackup, full table so the answer is fixed
   process.env.PROVIDERS = "google,openai,groq";
-  const oss20 = models.find((m) => m.name === "openai/gpt-oss-20b")!;
+  const oss20 = asCandidate("openai/gpt-oss-20b");
   const backup = pickBackup(plan[0], oss20, "short input");
   check("backup: different model, at least as good", backup !== null && backup.name !== oss20.name && backup.quality.summarize >= oss20.quality.summarize, backup ? backup.name : "none");
   process.env.FREE_ONLY = "true";
-  const neon = models.find((m) => m.name === "gemini-4-neon")!;
+  const neon = asCandidate("gemini-4-neon");
   const weaker = pickBackup(plan[3], neon, "short input");
   check("backup: none as good -> best remaining", weaker !== null && weaker.free, weaker ? weaker.name + " q" + weaker.quality.check : "none");
-  process.env.FREE_ONLY = savedEnv.FREE_ONLY;
+  if (savedEnv.FREE_ONLY === undefined) delete process.env.FREE_ONLY; else process.env.FREE_ONLY = savedEnv.FREE_ONLY;
   check("backup: prefers a different provider", backup !== null && backup.provider !== oss20.provider, oss20.provider + " -> " + (backup ? backup.provider : "none"));
-  const luna = models.find((m) => m.name === "gpt-6-luna")!;
+  const luna = asCandidate("gpt-6-luna");
   const lunaBackup = pickBackup(plan[0], luna, "short input");
   check("backup: luna fails -> not terra (same account)", lunaBackup !== null && lunaBackup.provider !== "openai", lunaBackup ? lunaBackup.name : "none");
   process.env.PROVIDERS = "openai";
   const onlyOpenai = pickBackup(plan[0], luna, "short input");
   check("backup: only one provider on -> same provider is fine", onlyOpenai !== null && onlyOpenai.provider === "openai" && onlyOpenai.name !== "gpt-6-luna", onlyOpenai ? onlyOpenai.name : "none");
-  process.env.PROVIDERS = savedEnv.PROVIDERS;
+  if (savedEnv.PROVIDERS === undefined) delete process.env.PROVIDERS; else process.env.PROVIDERS = savedEnv.PROVIDERS;
 
   console.log("");
   console.log("--- runPlan, mock ---");
@@ -147,7 +157,7 @@ async function main() {
   process.env.MAX_PARALLEL = "1";
   const serial = await runPlan(plan, "Teach me photosynthesis", BALANCED);
   check("MAX_PARALLEL=1: still 3 waves, all done", serial.waves === 3 && serial.reports.every((r) => r.status === "done"), "");
-  process.env.MAX_PARALLEL = savedEnv.MAX_PARALLEL;
+  if (savedEnv.MAX_PARALLEL === undefined) delete process.env.MAX_PARALLEL; else process.env.MAX_PARALLEL = savedEnv.MAX_PARALLEL;
 
   // budget: wave 1 spends more than the cap, so no wave 2
   process.env.MAX_BUDGET_USD = "0.0000001";
@@ -155,7 +165,7 @@ async function main() {
   const skipped = broke.reports.filter((r) => r.error !== null && r.error.includes("budget"));
   check("budget: stops after wave 1", broke.stoppedForBudget && broke.waves === 1, "waves=" + broke.waves);
   check("budget: s2, s3, s4 marked failed with the reason", skipped.length === 3, skipped.length > 0 ? skipped[0].error! : "");
-  process.env.MAX_BUDGET_USD = savedEnv.MAX_BUDGET_USD;
+  if (savedEnv.MAX_BUDGET_USD === undefined) delete process.env.MAX_BUDGET_USD; else process.env.MAX_BUDGET_USD = savedEnv.MAX_BUDGET_USD;
 
   // a listener that throws must not break the run
   const tough = await runPlan(plan, "Teach me photosynthesis", BALANCED, () => {
@@ -164,14 +174,19 @@ async function main() {
   check("throwing onStepDone is ignored", tough.reports.every((r) => r.status === "done"), "");
 
   console.log("");
-  console.log("--- runPlan, failures (TIMEOUT_MS=1, no cost) ---");
-  process.env.MOCK_AI = "false";
-  process.env.TIMEOUT_MS = "1";
+  console.log("--- runPlan, failures (plugged adapter always times out; no network) ---");
+  setAdapter("api", {
+    kind: "api",
+    async call() {
+      return { status: "unknown", text: "", inputTokens: null, outputTokens: null, usageProvenance: "unavailable", failureCategory: "timeout", retryable: true, httpStatus: null };
+    },
+  });
+  const failCtx = newRunContext();
   const chain: Step[] = [
     { id: "s1", type: "summarize", description: "sum", difficulty: 1, dependsOn: [], critical: false },
     { id: "s2", type: "write", description: "explain", difficulty: 2, dependsOn: ["s1"], critical: false },
   ];
-  const broken = await runPlan(chain, "anything", BALANCED);
+  const broken = await runPlan(chain, "anything", BALANCED, undefined, failCtx);
   printReports(broken.reports);
   const r1 = broken.reports[0];
   const r2 = broken.reports[1];
@@ -186,11 +201,18 @@ async function main() {
   );
   check("s2 marked failed: needs s1", r2.status === "failed" && r2.error === "not run: needs s1, which failed", r2.error || "");
   check("failed run costs nothing", broken.totalCost === 0, "");
-  process.env.TIMEOUT_MS = savedEnv.TIMEOUT_MS;
+  const tries = failCtx.events.filter((e) => e.kind === "attempt") as AttemptEvent[];
+  check("2 attempt events: execution then retry", tries.length === 2 && tries[0].role === "execution" && tries[1].role === "retry", tries.map((e) => e.role).join(","));
+  check("retry has its own attemptId and points at the first", tries.length === 2 && tries[0].attemptId !== tries[1].attemptId && tries[1].replacesAttemptId === tries[0].attemptId && tries[1].attemptNumber === 2, "");
+  check("timeout = outcome unknown, usage null (not 0)", tries.every((e) => e.outcome === "unknown" && e.inputTokens === null && !e.usageComplete), "");
+  setAdapter("api", undefined);
 
   console.log("");
   console.log("--- split + run one teaching task (" + (REAL ? "REAL calls" : "mock") + ") ---");
   process.env.MOCK_AI = REAL ? "false" : "true";
+  if (REAL) {
+    setConnectedAgents(agentsFromEnv()); // explicit: the keys in this machine's .env
+  }
   console.log("providers: " + process.env.PROVIDERS);
 
   const task = "I don't understand how to solve quadratic equations by factoring. Teach me and then quiz me.";

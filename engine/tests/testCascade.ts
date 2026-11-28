@@ -9,6 +9,13 @@ import { runPlan } from "../src/runPlan.js";
 import type { StepReport } from "../src/runPlan.js";
 import { examplePlan } from "../src/splitter.js";
 import { models } from "../src/models.js";
+import { toCandidate, setConnectedAgents, agentsFromEnv } from "../src/agents.js";
+// A table row as the connected candidate the engine would route to.
+function asCandidate(name: string) {
+  const m = models.find((x) => x.name === name)!;
+  return toCandidate({ agentId: "fixture:" + name, provider: "custom-api", mode: "api-key", modelId: name, apiProvider: m.provider, enabled: true, available: true });
+}
+
 import type { Step, Weights } from "../src/types.js";
 
 const REAL = process.env.RUN_REAL === "true";
@@ -90,8 +97,8 @@ async function main() {
 
   console.log("");
   console.log("--- pickUpgrade ---");
-  const oss20 = models.find((m) => m.name === "openai/gpt-oss-20b")!;
-  const astra = models.find((m) => m.name === "gpt-6.2-astra")!;
+  const oss20 = asCandidate("openai/gpt-oss-20b");
+  const astra = asCandidate("gpt-6.2-astra");
   const planStep: Step = { id: "p", type: "plan", description: "quiz", difficulty: 2, dependsOn: [], critical: false };
   const up = pickUpgrade(planStep, oss20, "some input");
   check("plan: gpt-oss-20b (q3) -> cheapest better", up !== null && up.quality.plan > 3, up ? up.name + " q" + up.quality.plan : "none");
@@ -134,6 +141,7 @@ async function main() {
     console.log("");
     console.log("--- real checker calls ---");
     process.env.MOCK_AI = "false";
+    setConnectedAgents(agentsFromEnv()); // explicit: the keys in this machine's .env
     const maths: Step = { id: "m", type: "write", description: "Explain how to work out 7 x 6 to a student.", difficulty: 2, dependsOn: [], critical: false };
     const good = await quickCheck(maths, "TASK: what is 7 x 6?", "7 x 6 means 7 groups of 6. Count up in sixes: 6, 12, 18, 24, 30, 36, 42. So 7 x 6 = 42.");
     const bad = await quickCheck(maths, "TASK: what is 7 x 6?", "7 x 6 means 7 groups of 6. Count up in sixes: 6, 12, 18, 24, 30, 36, 48. So 7 x 6 = 48.");

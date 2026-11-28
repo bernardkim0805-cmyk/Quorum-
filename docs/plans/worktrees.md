@@ -25,6 +25,8 @@ Gitignore prevents ordinary commits of these local files; worktrees are not an O
 
 ## Handoff and integration
 
+Shared-file coordination recorded 2026-11-28: Claude's branch at `0d8013b` adds `@types/node` and an npm `test` script in `package.json`, matching dependency entries in `package-lock.json`, and `compilerOptions.types: ["node"]` in `tsconfig.json`. Codex's overlapping edit is the `download` script, which includes the Python learner and reference documents while excluding private/generated files. Preserve both scripts, Claude's Node types dependency and lock entries, and the explicit TypeScript Node types setting when integrating. Codex has not imported these changes or changed Claude's checkout. Claude's test script requires its `test/*.test.ts` files, so do not copy only that script into the Codex checkout and claim the tests are integrated.
+
 1. Each agent checks its current directory and branch using `pwd` and `git status --short --branch` before edits.
 2. Keep each change scoped to the agreed feature and commit only reviewed source, templates, and plans.
 3. Once both agents are idle, use a checkout on `bernard/work` to merge the completed feature branches, resolve any shared-file conflicts, and run the checks there.

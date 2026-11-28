@@ -1,0 +1,4 @@
+{"command":"seed","modelId":"synthetic-model","modelVersion":"fixture-v1","stepType":"research","score":4.0}
+{"command":"observe","eventId":"synthetic-feedback-1","runId":"synthetic-run-1","attemptId":"synthetic-attempt-1","modelId":"synthetic-model","modelVersion":"fixture-v1","stepType":"research","sourceId":"synthetic-checker","sourceVersion":"fixture-v1","signal":"check_fail"}
+{"command":"get","modelId":"synthetic-model","modelVersion":"fixture-v1","stepType":"research"}
+{"command":"snapshot"}

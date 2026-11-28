@@ -1,0 +1,1339 @@
+{
+  "schemaVersion": 1,
+  "catalogId": "quorum-work-taxonomy-v1",
+  "status": "Proposed coverage catalog, not populated training data or measured performance.",
+  "familyCount": 120,
+  "groupCount": 15,
+  "dataPolicy": "Actual user inputs, provider details, execution records, and learned artifacts stay in ignored .local/. Tracked examples are synthetic.",
+  "weightProfiles": [
+    {
+      "tokenWeight": 0.0,
+      "qualityWeight": 1.0
+    },
+    {
+      "tokenWeight": 0.1,
+      "qualityWeight": 0.9
+    },
+    {
+      "tokenWeight": 0.2,
+      "qualityWeight": 0.8
+    },
+    {
+      "tokenWeight": 0.3,
+      "qualityWeight": 0.7
+    },
+    {
+      "tokenWeight": 0.4,
+      "qualityWeight": 0.6
+    },
+    {
+      "tokenWeight": 0.5,
+      "qualityWeight": 0.5
+    },
+    {
+      "tokenWeight": 0.6,
+      "qualityWeight": 0.4
+    },
+    {
+      "tokenWeight": 0.7,
+      "qualityWeight": 0.3
+    },
+    {
+      "tokenWeight": 0.8,
+      "qualityWeight": 0.2
+    },
+    {
+      "tokenWeight": 0.9,
+      "qualityWeight": 0.1
+    },
+    {
+      "tokenWeight": 1.0,
+      "qualityWeight": 0.0
+    }
+  ],
+  "scaleAxes": [
+    "small",
+    "medium",
+    "large",
+    "very-large"
+  ],
+  "groups": [
+    {
+      "id": "new-software-projects",
+      "title": "Building new software projects",
+      "storageClass": "text-code",
+      "suppliedOutcomeSignals": "Agents supply requirements coverage, artifact validation, and maintainability scores.",
+      "efficiencyRisks": [
+        "Repeated scaffolding",
+        "unnecessary dependencies",
+        "premature agent fan-out"
+      ],
+      "families": [
+        {
+          "id": "command-line-tool",
+          "title": "CLI tool",
+          "variants": [
+            "single command",
+            "multi-command workflow",
+            "streaming input"
+          ]
+        },
+        {
+          "id": "library-sdk",
+          "title": "Library or SDK",
+          "variants": [
+            "small utility",
+            "typed client library",
+            "compatibility layer"
+          ]
+        },
+        {
+          "id": "http-backend",
+          "title": "HTTP backend",
+          "variants": [
+            "CRUD service",
+            "authenticated workflow",
+            "background jobs"
+          ]
+        },
+        {
+          "id": "web-frontend",
+          "title": "Web frontend",
+          "variants": [
+            "single page",
+            "component library",
+            "data-heavy application"
+          ]
+        },
+        {
+          "id": "full-stack-product",
+          "title": "Full-stack product",
+          "variants": [
+            "prototype",
+            "multi-feature product",
+            "multi-service integration"
+          ]
+        },
+        {
+          "id": "desktop-application",
+          "title": "Desktop application",
+          "variants": [
+            "local utility",
+            "file-aware workflow",
+            "cross-platform package"
+          ]
+        },
+        {
+          "id": "mobile-application",
+          "title": "Mobile application",
+          "variants": [
+            "single platform",
+            "offline workflow",
+            "shared backend client"
+          ]
+        },
+        {
+          "id": "data-pipeline-project",
+          "title": "Data pipeline project",
+          "variants": [
+            "batch import",
+            "incremental processing",
+            "scheduled pipeline"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "existing-software",
+      "title": "Working on existing software",
+      "storageClass": "text-code",
+      "suppliedOutcomeSignals": "Agents supply existing test results, regression status, and requested-change coverage.",
+      "efficiencyRisks": [
+        "Reading whole repositories",
+        "duplicate exploration",
+        "repeated rebuilds"
+      ],
+      "families": [
+        {
+          "id": "bug-fix",
+          "title": "Bug investigation and repair",
+          "variants": [
+            "localized bug",
+            "cross-module bug",
+            "intermittent bug"
+          ]
+        },
+        {
+          "id": "feature-extension",
+          "title": "Feature extension",
+          "variants": [
+            "small behavior",
+            "multi-module feature",
+            "backward-compatible extension"
+          ]
+        },
+        {
+          "id": "refactoring",
+          "title": "Refactoring",
+          "variants": [
+            "local cleanup",
+            "boundary extraction",
+            "architecture change"
+          ]
+        },
+        {
+          "id": "dependency-upgrade",
+          "title": "Dependency upgrade",
+          "variants": [
+            "patch upgrade",
+            "breaking upgrade",
+            "conflicting dependencies"
+          ]
+        },
+        {
+          "id": "test-development",
+          "title": "Test development",
+          "variants": [
+            "unit tests",
+            "integration tests",
+            "regression reproduction"
+          ]
+        },
+        {
+          "id": "schema-migration",
+          "title": "Schema or data migration",
+          "variants": [
+            "small schema",
+            "compatibility window",
+            "large staged migration"
+          ]
+        },
+        {
+          "id": "performance-tuning",
+          "title": "Performance tuning",
+          "variants": [
+            "CPU hot path",
+            "memory pressure",
+            "network bottleneck"
+          ]
+        },
+        {
+          "id": "authorized-security-repair",
+          "title": "Authorized security repair",
+          "variants": [
+            "input validation",
+            "credential handling",
+            "permission boundary"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "infrastructure",
+      "title": "Infrastructure and operations",
+      "storageClass": "text-code",
+      "suppliedOutcomeSignals": "Responsible agents supply configuration validation, runbook outcomes, and reliability scores.",
+      "efficiencyRisks": [
+        "Repeated environment setup",
+        "excessive polling",
+        "unnecessary redeployment"
+      ],
+      "families": [
+        {
+          "id": "ci-pipeline",
+          "title": "CI pipeline work",
+          "variants": [
+            "simple checks",
+            "build matrix",
+            "dependency caching"
+          ]
+        },
+        {
+          "id": "container-environment",
+          "title": "Container environment",
+          "variants": [
+            "single image",
+            "multi-service stack",
+            "reproducible build"
+          ]
+        },
+        {
+          "id": "infrastructure-config",
+          "title": "Infrastructure configuration",
+          "variants": [
+            "local sandbox",
+            "staged environment",
+            "multi-component setup"
+          ]
+        },
+        {
+          "id": "observability",
+          "title": "Observability configuration",
+          "variants": [
+            "log routing",
+            "metric dashboard",
+            "alert design"
+          ]
+        },
+        {
+          "id": "deployment-plan",
+          "title": "Deployment and rollback planning",
+          "variants": [
+            "single release",
+            "staged rollout",
+            "rollback rehearsal"
+          ]
+        },
+        {
+          "id": "database-operations",
+          "title": "Database maintenance planning",
+          "variants": [
+            "index change",
+            "backup verification",
+            "restore rehearsal"
+          ]
+        },
+        {
+          "id": "local-automation",
+          "title": "Local automation",
+          "variants": [
+            "one-shot command",
+            "scheduled task",
+            "file-processing workflow"
+          ]
+        },
+        {
+          "id": "access-configuration",
+          "title": "Access configuration review",
+          "variants": [
+            "one service",
+            "scoped integration",
+            "multi-role access map"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "concept-explanation",
+      "title": "Explaining concepts",
+      "storageClass": "text-code",
+      "suppliedOutcomeSignals": "Teaching agents or users supply comprehension, relevance, level-fit, and explanation quality.",
+      "efficiencyRisks": [
+        "Overlong responses",
+        "redundant analogies",
+        "needless research or tools"
+      ],
+      "families": [
+        {
+          "id": "beginner-explanation",
+          "title": "Beginner explanation",
+          "variants": [
+            "one paragraph",
+            "worked example",
+            "step-by-step lesson"
+          ]
+        },
+        {
+          "id": "advanced-explanation",
+          "title": "Advanced explanation",
+          "variants": [
+            "formal definitions",
+            "edge cases",
+            "expert tradeoffs"
+          ]
+        },
+        {
+          "id": "mechanism-explanation",
+          "title": "How something works",
+          "variants": [
+            "component overview",
+            "causal chain",
+            "interactive process"
+          ]
+        },
+        {
+          "id": "mathematical-explanation",
+          "title": "Mathematical explanation",
+          "variants": [
+            "intuition",
+            "derivation",
+            "worked numerical example"
+          ]
+        },
+        {
+          "id": "analogy-explanation",
+          "title": "Analogy-led explanation",
+          "variants": [
+            "everyday analogy",
+            "analogy limitations",
+            "multiple perspectives"
+          ]
+        },
+        {
+          "id": "comparison-explanation",
+          "title": "Concept comparison",
+          "variants": [
+            "two alternatives",
+            "decision criteria",
+            "nuanced boundary cases"
+          ]
+        },
+        {
+          "id": "misconception-repair",
+          "title": "Misconception correction",
+          "variants": [
+            "single misconception",
+            "conflicting assumptions",
+            "follow-up clarification"
+          ]
+        },
+        {
+          "id": "code-walkthrough",
+          "title": "Code walkthrough",
+          "variants": [
+            "one function",
+            "multi-file flow",
+            "cross-language parallels"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "teaching",
+      "title": "Teaching and coaching",
+      "storageClass": "text-code",
+      "suppliedOutcomeSignals": "Teaching agents or learners supply exercise outcomes, progress, level-fit, and helpfulness.",
+      "efficiencyRisks": [
+        "Repeating mastered material",
+        "irrelevant exercises",
+        "overly long feedback loops"
+      ],
+      "families": [
+        {
+          "id": "lesson-plan",
+          "title": "Lesson planning",
+          "variants": [
+            "single lesson",
+            "multi-session sequence",
+            "prerequisite-aware plan"
+          ]
+        },
+        {
+          "id": "curriculum",
+          "title": "Curriculum design",
+          "variants": [
+            "short course",
+            "semester outline",
+            "role-specific learning path"
+          ]
+        },
+        {
+          "id": "practice-problems",
+          "title": "Practice generation",
+          "variants": [
+            "drills",
+            "applied problems",
+            "mixed-difficulty set"
+          ]
+        },
+        {
+          "id": "quiz-feedback",
+          "title": "Quiz and feedback",
+          "variants": [
+            "short quiz",
+            "rubric-based feedback",
+            "adaptive follow-up"
+          ]
+        },
+        {
+          "id": "study-guide",
+          "title": "Study guide",
+          "variants": [
+            "topic summary",
+            "exam revision",
+            "spaced-review schedule"
+          ]
+        },
+        {
+          "id": "guided-debugging",
+          "title": "Guided debugging",
+          "variants": [
+            "hint only",
+            "staged hints",
+            "complete walkthrough"
+          ]
+        },
+        {
+          "id": "interview-practice",
+          "title": "Interview practice",
+          "variants": [
+            "technical interview",
+            "explanation practice",
+            "behavioral practice"
+          ]
+        },
+        {
+          "id": "adaptive-tutoring",
+          "title": "Adaptive tutoring",
+          "variants": [
+            "new learner",
+            "changing understanding",
+            "returning learner"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "research",
+      "title": "Research and evidence gathering",
+      "storageClass": "documents",
+      "suppliedOutcomeSignals": "Research agents supply evidence coverage, citation support, relevance, and recency scores.",
+      "efficiencyRisks": [
+        "Redundant searches",
+        "repeated source fetching",
+        "excessive source context"
+      ],
+      "families": [
+        {
+          "id": "fact-lookup",
+          "title": "Fact lookup",
+          "variants": [
+            "single fact",
+            "ambiguous entity",
+            "conflicting sources"
+          ]
+        },
+        {
+          "id": "multi-source-research",
+          "title": "Multi-source research",
+          "variants": [
+            "narrow question",
+            "broad question",
+            "conflicting evidence"
+          ]
+        },
+        {
+          "id": "literature-review",
+          "title": "Literature review",
+          "variants": [
+            "small paper set",
+            "large corpus",
+            "evolving field"
+          ]
+        },
+        {
+          "id": "product-comparison",
+          "title": "Product or tool comparison",
+          "variants": [
+            "two options",
+            "many constraints",
+            "changing specifications"
+          ]
+        },
+        {
+          "id": "evidence-extraction",
+          "title": "Evidence extraction",
+          "variants": [
+            "one source",
+            "cross-document table",
+            "source-linked synthesis"
+          ]
+        },
+        {
+          "id": "claim-verification",
+          "title": "Claim verification",
+          "variants": [
+            "one claim",
+            "claim bundle",
+            "incomplete evidence"
+          ]
+        },
+        {
+          "id": "research-update",
+          "title": "Updating prior research",
+          "variants": [
+            "small new evidence",
+            "changed conclusion",
+            "stale sources"
+          ]
+        },
+        {
+          "id": "technical-investigation",
+          "title": "Technical investigation",
+          "variants": [
+            "documented behavior",
+            "undocumented edge",
+            "competing hypotheses"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "writing-language",
+      "title": "Writing and language",
+      "storageClass": "documents",
+      "suppliedOutcomeSignals": "Writing agents or users supply brief adherence, style, meaning preservation, and usefulness.",
+      "efficiencyRisks": [
+        "Repeated drafting",
+        "excessive alternatives",
+        "rewriting unaffected sections"
+      ],
+      "families": [
+        {
+          "id": "original-draft",
+          "title": "Original drafting",
+          "variants": [
+            "short message",
+            "long article",
+            "structured report"
+          ]
+        },
+        {
+          "id": "editing",
+          "title": "Editing",
+          "variants": [
+            "copyedit",
+            "structural edit",
+            "targeted revision"
+          ]
+        },
+        {
+          "id": "summarization",
+          "title": "Summarization",
+          "variants": [
+            "short source",
+            "long source",
+            "multiple sources"
+          ]
+        },
+        {
+          "id": "audience-rewrite",
+          "title": "Audience adaptation",
+          "variants": [
+            "executive summary",
+            "beginner rewrite",
+            "technical rewrite"
+          ]
+        },
+        {
+          "id": "translation",
+          "title": "Translation",
+          "variants": [
+            "short text",
+            "long document",
+            "domain terminology"
+          ]
+        },
+        {
+          "id": "localization",
+          "title": "Localization",
+          "variants": [
+            "regional wording",
+            "UI strings",
+            "mixed-format content"
+          ]
+        },
+        {
+          "id": "technical-documentation",
+          "title": "Technical documentation",
+          "variants": [
+            "API guide",
+            "onboarding guide",
+            "troubleshooting guide"
+          ]
+        },
+        {
+          "id": "creative-writing",
+          "title": "Creative writing",
+          "variants": [
+            "short scene",
+            "constrained style",
+            "long-form continuity"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "planning-decisions",
+      "title": "Planning and decision support",
+      "storageClass": "text-code",
+      "suppliedOutcomeSignals": "Planning agents or users supply constraint satisfaction, feasibility, coverage, and usefulness.",
+      "efficiencyRisks": [
+        "Unnecessary alternatives",
+        "repeated decomposition",
+        "over-detailed plans"
+      ],
+      "families": [
+        {
+          "id": "requirements-discovery",
+          "title": "Requirements analysis",
+          "variants": [
+            "clear brief",
+            "ambiguous brief",
+            "changing requirements"
+          ]
+        },
+        {
+          "id": "option-ranking",
+          "title": "Option ranking",
+          "variants": [
+            "few choices",
+            "many criteria",
+            "incomplete preferences"
+          ]
+        },
+        {
+          "id": "project-planning",
+          "title": "Project planning",
+          "variants": [
+            "small deliverable",
+            "dependency network",
+            "multi-phase project"
+          ]
+        },
+        {
+          "id": "scheduling",
+          "title": "Scheduling",
+          "variants": [
+            "single schedule",
+            "resource constraints",
+            "changing availability"
+          ]
+        },
+        {
+          "id": "scenario-analysis",
+          "title": "Scenario analysis",
+          "variants": [
+            "few assumptions",
+            "sensitivity sweep",
+            "uncertain inputs"
+          ]
+        },
+        {
+          "id": "risk-review",
+          "title": "Risk review",
+          "variants": [
+            "simple project",
+            "multi-party dependency",
+            "uncertain evidence"
+          ]
+        },
+        {
+          "id": "effort-estimation",
+          "title": "Effort estimation",
+          "variants": [
+            "small change",
+            "large project",
+            "limited historical data"
+          ]
+        },
+        {
+          "id": "strategy-comparison",
+          "title": "Strategy comparison",
+          "variants": [
+            "short horizon",
+            "long horizon",
+            "conflicting objectives"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "math-quantitative",
+      "title": "Math and quantitative tasks",
+      "storageClass": "text-code",
+      "suppliedOutcomeSignals": "Math agents supply their validation status, solution quality, and explanation score.",
+      "efficiencyRisks": [
+        "Unnecessary solver calls",
+        "repeated derivations",
+        "excessive explanation for a numeric request"
+      ],
+      "families": [
+        {
+          "id": "arithmetic",
+          "title": "Arithmetic and units",
+          "variants": [
+            "single calculation",
+            "multi-step calculation",
+            "unit conversion"
+          ]
+        },
+        {
+          "id": "algebra",
+          "title": "Algebra",
+          "variants": [
+            "equations",
+            "symbolic manipulation",
+            "parameterized problem"
+          ]
+        },
+        {
+          "id": "calculus",
+          "title": "Calculus",
+          "variants": [
+            "derivative",
+            "integral",
+            "applied rate problem"
+          ]
+        },
+        {
+          "id": "statistics",
+          "title": "Statistics",
+          "variants": [
+            "descriptive summary",
+            "estimation",
+            "hypothesis comparison"
+          ]
+        },
+        {
+          "id": "probability",
+          "title": "Probability",
+          "variants": [
+            "discrete model",
+            "conditional reasoning",
+            "simulation"
+          ]
+        },
+        {
+          "id": "numerical-computation",
+          "title": "Numerical computation",
+          "variants": [
+            "root finding",
+            "approximation",
+            "stability-sensitive calculation"
+          ]
+        },
+        {
+          "id": "optimization",
+          "title": "Optimization",
+          "variants": [
+            "linear constraints",
+            "nonlinear objective",
+            "discrete search"
+          ]
+        },
+        {
+          "id": "proof-explanation",
+          "title": "Proof and formal reasoning",
+          "variants": [
+            "short proof",
+            "counterexample",
+            "proof critique"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tabular-data",
+      "title": "Tabular data and analytics",
+      "storageClass": "tabular",
+      "suppliedOutcomeSignals": "Data agents supply schema checks, reconciliation results, and analytical usefulness.",
+      "efficiencyRisks": [
+        "Full-table context injection",
+        "repeated scans",
+        "duplicated transformations"
+      ],
+      "families": [
+        {
+          "id": "data-cleaning",
+          "title": "Data cleaning",
+          "variants": [
+            "missing fields",
+            "inconsistent types",
+            "duplicate records"
+          ]
+        },
+        {
+          "id": "data-transformation",
+          "title": "Data transformation",
+          "variants": [
+            "simple mapping",
+            "nested transformation",
+            "incremental update"
+          ]
+        },
+        {
+          "id": "data-joining",
+          "title": "Joining datasets",
+          "variants": [
+            "two tables",
+            "many tables",
+            "uncertain keys"
+          ]
+        },
+        {
+          "id": "structured-extraction",
+          "title": "Structured extraction",
+          "variants": [
+            "regular text",
+            "mixed-format documents",
+            "partial fields"
+          ]
+        },
+        {
+          "id": "spreadsheet-formulas",
+          "title": "Spreadsheet formulas",
+          "variants": [
+            "single formula",
+            "dependent workbook",
+            "cross-sheet analysis"
+          ]
+        },
+        {
+          "id": "exploratory-analysis",
+          "title": "Exploratory analysis",
+          "variants": [
+            "small table",
+            "wide table",
+            "time series"
+          ]
+        },
+        {
+          "id": "chart-generation",
+          "title": "Chart generation",
+          "variants": [
+            "single chart",
+            "comparative chart",
+            "interactive dashboard"
+          ]
+        },
+        {
+          "id": "anomaly-review",
+          "title": "Anomaly review",
+          "variants": [
+            "simple outlier",
+            "contextual anomaly",
+            "changing baseline"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ml-workflows",
+      "title": "ML and experiment workflows",
+      "storageClass": "tabular",
+      "suppliedOutcomeSignals": "ML agents supply experiment validity, held-out metrics, and artifact reproducibility.",
+      "efficiencyRisks": [
+        "Redundant training",
+        "repeated preprocessing",
+        "overlarge search spaces"
+      ],
+      "families": [
+        {
+          "id": "dataset-validation",
+          "title": "Dataset validation",
+          "variants": [
+            "schema checks",
+            "label coverage",
+            "split review"
+          ]
+        },
+        {
+          "id": "feature-engineering",
+          "title": "Feature engineering",
+          "variants": [
+            "few features",
+            "high-dimensional input",
+            "leakage-sensitive features"
+          ]
+        },
+        {
+          "id": "model-baseline",
+          "title": "Model baseline",
+          "variants": [
+            "simple predictor",
+            "classifier",
+            "ranking model"
+          ]
+        },
+        {
+          "id": "model-training",
+          "title": "Model training",
+          "variants": [
+            "small data",
+            "medium data",
+            "resource-constrained training"
+          ]
+        },
+        {
+          "id": "hyperparameter-search",
+          "title": "Hyperparameter search",
+          "variants": [
+            "small grid",
+            "adaptive search",
+            "limited budget"
+          ]
+        },
+        {
+          "id": "model-evaluation",
+          "title": "Model evaluation",
+          "variants": [
+            "standard test",
+            "grouped holdout",
+            "temporal holdout"
+          ]
+        },
+        {
+          "id": "inference-pipeline",
+          "title": "Inference pipeline",
+          "variants": [
+            "single item",
+            "batch inference",
+            "online request"
+          ]
+        },
+        {
+          "id": "drift-monitoring",
+          "title": "Drift monitoring",
+          "variants": [
+            "data shift",
+            "model change",
+            "preference shift"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "office-artifacts",
+      "title": "Office and business artifacts",
+      "storageClass": "documents",
+      "suppliedOutcomeSignals": "Artifact agents or users supply content coverage, formatting, accessibility, and usability scores.",
+      "efficiencyRisks": [
+        "Repeated rendering",
+        "unnecessarily large artifacts",
+        "repeated full-document regeneration"
+      ],
+      "families": [
+        {
+          "id": "document-report",
+          "title": "Document or report",
+          "variants": [
+            "short memo",
+            "long report",
+            "template-based artifact"
+          ]
+        },
+        {
+          "id": "presentation",
+          "title": "Presentation",
+          "variants": [
+            "short deck",
+            "detailed deck",
+            "revision to existing deck"
+          ]
+        },
+        {
+          "id": "pdf-workflow",
+          "title": "PDF workflow",
+          "variants": [
+            "extraction",
+            "form preparation",
+            "annotated document"
+          ]
+        },
+        {
+          "id": "business-workbook",
+          "title": "Business workbook",
+          "variants": [
+            "tracker",
+            "forecasting workbook",
+            "scenario workbook"
+          ]
+        },
+        {
+          "id": "meeting-notes",
+          "title": "Meeting notes",
+          "variants": [
+            "short meeting",
+            "long transcript",
+            "multi-meeting synthesis"
+          ]
+        },
+        {
+          "id": "email-draft",
+          "title": "Email drafting",
+          "variants": [
+            "brief reply",
+            "detailed brief",
+            "multi-recipient adaptation"
+          ]
+        },
+        {
+          "id": "task-tracker",
+          "title": "Task tracker",
+          "variants": [
+            "single task list",
+            "project tracker",
+            "recurring workflow"
+          ]
+        },
+        {
+          "id": "executive-brief",
+          "title": "Executive brief",
+          "variants": [
+            "one-page brief",
+            "decision memo",
+            "updated status brief"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "media-design",
+      "title": "Media, capture, and design",
+      "storageClass": "media",
+      "suppliedOutcomeSignals": "Media agents or users supply recognition, fidelity, relevance, accessibility, and artifact quality.",
+      "efficiencyRisks": [
+        "Repeated full-resolution processing",
+        "duplicate capture",
+        "excessive sampling or generation"
+      ],
+      "families": [
+        {
+          "id": "screen-context",
+          "title": "Screen and cursor context",
+          "variants": [
+            "small selection",
+            "whole window",
+            "multiple displays"
+          ]
+        },
+        {
+          "id": "image-understanding",
+          "title": "Image understanding",
+          "variants": [
+            "one image",
+            "image comparison",
+            "dense diagram"
+          ]
+        },
+        {
+          "id": "image-generation",
+          "title": "Image generation",
+          "variants": [
+            "single asset",
+            "variations",
+            "iterative refinement"
+          ]
+        },
+        {
+          "id": "image-editing",
+          "title": "Image editing",
+          "variants": [
+            "local edit",
+            "layout change",
+            "style transformation"
+          ]
+        },
+        {
+          "id": "ocr",
+          "title": "OCR",
+          "variants": [
+            "clean scan",
+            "noisy scan",
+            "multi-page document"
+          ]
+        },
+        {
+          "id": "audio-transcription",
+          "title": "Audio transcription",
+          "variants": [
+            "short clip",
+            "long recording",
+            "multiple speakers"
+          ]
+        },
+        {
+          "id": "video-summary",
+          "title": "Video analysis and summary",
+          "variants": [
+            "short clip",
+            "long video",
+            "sparse key frames"
+          ]
+        },
+        {
+          "id": "diagram-design",
+          "title": "Diagram and visual design",
+          "variants": [
+            "simple flow",
+            "architecture diagram",
+            "detailed visual explanation"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "api-workflows",
+      "title": "API and tool workflows",
+      "storageClass": "text-code",
+      "suppliedOutcomeSignals": "Adapters and responsible agents supply operation status, schema validation, and task outcome.",
+      "efficiencyRisks": [
+        "Redundant calls",
+        "pagination overhead",
+        "avoidable retries",
+        "repeated discovery"
+      ],
+      "families": [
+        {
+          "id": "api-read",
+          "title": "API read or lookup",
+          "variants": [
+            "single request",
+            "filtered lookup",
+            "cached response"
+          ]
+        },
+        {
+          "id": "api-pagination",
+          "title": "Paginated retrieval",
+          "variants": [
+            "few pages",
+            "large listing",
+            "incremental retrieval"
+          ]
+        },
+        {
+          "id": "api-write",
+          "title": "API write",
+          "variants": [
+            "confirmed write",
+            "rejected write",
+            "confirmation lost"
+          ]
+        },
+        {
+          "id": "api-bulk",
+          "title": "Bulk operations",
+          "variants": [
+            "small batch",
+            "large batch",
+            "partial success"
+          ]
+        },
+        {
+          "id": "api-sync",
+          "title": "Cross-service synchronization",
+          "variants": [
+            "one-way sync",
+            "two-way sync",
+            "conflict handling"
+          ]
+        },
+        {
+          "id": "mcp-tool-discovery",
+          "title": "MCP discovery and execution",
+          "variants": [
+            "few tools",
+            "large catalog",
+            "changing capabilities"
+          ]
+        },
+        {
+          "id": "webhook-workflow",
+          "title": "Event and webhook workflow",
+          "variants": [
+            "single event",
+            "duplicate delivery",
+            "out-of-order delivery"
+          ]
+        },
+        {
+          "id": "api-auth-recovery",
+          "title": "Authentication and recovery",
+          "variants": [
+            "expired session",
+            "permission denial",
+            "credential unavailable"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "multi-agent-execution",
+      "title": "Multi-agent execution patterns",
+      "storageClass": "text-code",
+      "suppliedOutcomeSignals": "Executor and agent validation signals supply completion, reconciliation, and outcome evidence.",
+      "efficiencyRisks": [
+        "Coordination overhead",
+        "duplicated work",
+        "wasted retries",
+        "stalled dependencies"
+      ],
+      "families": [
+        {
+          "id": "task-decomposition",
+          "title": "Task decomposition",
+          "variants": [
+            "single task",
+            "many subtasks",
+            "changing scope"
+          ]
+        },
+        {
+          "id": "parallel-execution",
+          "title": "Parallel execution",
+          "variants": [
+            "independent tasks",
+            "limited workers",
+            "uneven task durations"
+          ]
+        },
+        {
+          "id": "dependency-execution",
+          "title": "Dependency execution",
+          "variants": [
+            "chain",
+            "fork-join",
+            "deep dependency graph"
+          ]
+        },
+        {
+          "id": "agent-handoff",
+          "title": "Agent handoff",
+          "variants": [
+            "small context",
+            "large context",
+            "repeated handoffs"
+          ]
+        },
+        {
+          "id": "duplicate-work",
+          "title": "Duplicate-work handling",
+          "variants": [
+            "overlapping scopes",
+            "repeated discovery",
+            "duplicate dispatch"
+          ]
+        },
+        {
+          "id": "checkpoint-resume",
+          "title": "Checkpoint and resume",
+          "variants": [
+            "process restart",
+            "user pause",
+            "partial artifact recovery"
+          ]
+        },
+        {
+          "id": "failure-recovery",
+          "title": "Failure and uncertainty recovery",
+          "variants": [
+            "timeout",
+            "lost write confirmation",
+            "provider outage"
+          ]
+        },
+        {
+          "id": "preference-change",
+          "title": "Preference-sensitive replanning",
+          "variants": [
+            "token-heavy preference",
+            "quality-heavy preference",
+            "preference changed mid-project"
+          ]
+        }
+      ]
+    }
+  ]
+}

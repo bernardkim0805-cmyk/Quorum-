@@ -50,16 +50,20 @@ async function main() {
   }
   check("unknown provider throws", threw, "");
 
-  // 3. real OpenAI call, cheapest model
-  try {
+  // 3. real OpenAI call, cheapest model (skipped without a key)
+  if (!process.env.OPENAI_API_KEY) {
+    console.log("SKIP  openai real call  no OPENAI_API_KEY");
+  } else try {
     const reply = await callModel("openai", "gpt-6-luna", SYSTEM, USER, "low");
     check("openai real call", looksLikeAnAnswer(reply), describe(reply));
   } catch (err) {
     check("openai real call", false, String(err).slice(0, 120));
   }
 
-  // 4. real Gemini call, mid model
-  try {
+  // 4. real Gemini call, mid model (skipped without a key)
+  if (!process.env.GEMINI_API_KEY) {
+    console.log("SKIP  google real call  no GEMINI_API_KEY");
+  } else try {
     const reply = await callModel("google", "gemini-4-hydrogen", SYSTEM, USER, "low");
     check("google real call", looksLikeAnAnswer(reply), describe(reply));
   } catch (err) {
@@ -78,7 +82,10 @@ async function main() {
     console.log("SKIP  groq real call  no GROQ_API_KEY in .env");
   }
 
-  // 6. the timeout actually cuts a call off
+  // 6. the timeout actually cuts a call off (needs a key, or it fails for the wrong reason)
+  if (!process.env.OPENAI_API_KEY) {
+    console.log("SKIP  timeout stops the call  no OPENAI_API_KEY");
+  } else {
   const savedTimeout = process.env.TIMEOUT_MS;
   process.env.TIMEOUT_MS = "1";
   let timedOut = false;
@@ -89,6 +96,7 @@ async function main() {
   }
   process.env.TIMEOUT_MS = savedTimeout;
   check("timeout stops the call", timedOut, "TIMEOUT_MS=1");
+  }
 
   console.log("");
   if (failures > 0) {
