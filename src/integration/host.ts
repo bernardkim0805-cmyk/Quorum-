@@ -33,6 +33,7 @@ interface ActiveRun {
 export function createQuorumHost(options: QuorumHostOptions): QuorumHost {
   const { planner, sessions, dispatch, view } = options
   const observers = options.observers ?? []
+  const newRunId = options.newRunId ?? (() => crypto.randomUUID())
   const active = new Map<string, ActiveRun>()
 
   function notify<K extends keyof HostObserver>(hook: K, ...args: Parameters<NonNullable<HostObserver[K]>>) {
@@ -57,8 +58,11 @@ export function createQuorumHost(options: QuorumHostOptions): QuorumHost {
     }
     const state: ActiveRun = { cancelled: false }
     active.set(requestId, state)
+    const runId = newRunId()
     try {
       view?.renderRequest(request)
+      view?.renderRun?.({ requestId, runId })
+      notify('runStarted', { requestId, runId })
 
       let plan: OrchestrationPlan
       try {
@@ -68,9 +72,9 @@ export function createQuorumHost(options: QuorumHostOptions): QuorumHost {
       } catch (error) {
         const message = error instanceof HostError ? error.message : 'Planning failed.'
         view?.renderError(new Error(message))
-        return finish({ requestId, status: 'failed', results: [], error: message })
+        return finish({ requestId, runId, status: 'failed', results: [], error: message })
       }
-      if (state.cancelled) return finish({ requestId, status: 'cancelled', plan, results: [] })
+      if (state.cancelled) return finish({ requestId, runId, status: 'cancelled', plan, results: [] })
       view?.renderPlan(plan)
 
       const tracked: Dispatch = (message) => {
@@ -86,18 +90,18 @@ export function createQuorumHost(options: QuorumHostOptions): QuorumHost {
       } catch {
         const message = 'The work session stopped unexpectedly.'
         view?.renderError(new Error(message))
-        return finish({ requestId, status: 'failed', plan, results: [], error: message })
+        return finish({ requestId, runId, status: 'failed', plan, results: [], error: message })
       }
 
       for (const result of results) {
         view?.renderItemStatus?.(requestId, result.itemId, result.status)
-        notify('itemFinished', requestId, result)
+        notify('itemFinished', requestId, result, runId)
       }
       const finalPlan = withStatuses(plan, results)
       view?.renderPlan(finalPlan)
       view?.renderResults?.(requestId, results)
       const cancelled = state.cancelled || results.some((r) => r.status === 'cancelled')
-      return finish({ requestId, status: cancelled ? 'cancelled' : 'completed', plan: finalPlan, results })
+      return finish({ requestId, runId, status: cancelled ? 'cancelled' : 'completed', plan: finalPlan, results })
     } finally {
       active.delete(requestId)
     }

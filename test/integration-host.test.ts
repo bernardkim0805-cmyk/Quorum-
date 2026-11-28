@@ -213,3 +213,26 @@ test('local model dispatch maps text and token counts, and rejects non-loopback 
     (e: any) => e.category === 'network',
   )
 })
+
+test('each run gets a runId before planning, even for a repeated request', async () => {
+  const order: string[] = []
+  let n = 0
+  const host = createQuorumHost({
+    planner: { createPlan: async (r: UserRequest) => (order.push('plan'), createSingleStepPlanner().createPlan(r, [agent])) },
+    agents: async () => [agent],
+    sessions: createSequentialSession(),
+    dispatch: ok,
+    newRunId: () => `run-${++n}`,
+    view: { ...recordingView().view, renderRun: (r) => void order.push(`run:${r.runId}`) },
+    observers: [
+      {
+        runStarted: (r) => void order.push(`started:${r.requestId}/${r.runId}`),
+        itemFinished: (_req, _res, runId) => void order.push(`item:${runId}`),
+      },
+    ],
+  })
+  const first = await host.submit({ request: request('same') })
+  const second = await host.submit({ request: request('same') })
+  assert.deepEqual([first.runId, second.runId], ['run-1', 'run-2'])
+  assert.deepEqual(order.slice(0, 4), ['run:run-1', 'started:same/run-1', 'plan', 'item:run-1'])
+})

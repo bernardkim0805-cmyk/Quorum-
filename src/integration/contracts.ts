@@ -102,18 +102,32 @@ export type SessionFactory = (plan: OrchestrationPlan, context: RequestContext, 
 
 /** The UI contract plus optional live progress. feature/ui implements the base view. */
 export interface HostView extends UIOrchestrationView {
+  /** Called once per run, before planning. */
+  renderRun?(run: RunInfo): void
   renderItemStatus?(requestId: string, itemId: string, status: ItemStatus | 'running'): void
   renderResults?(requestId: string, results: readonly ItemResult[]): void
 }
 
+/**
+ * Identifies one execution. `runId` is allocated by the host before planning,
+ * so repeating the same request produces a new run.
+ */
+export interface RunInfo {
+  requestId: string
+  runId: string
+}
+
 /** Telemetry and learning hooks. Errors thrown here are ignored. */
 export interface HostObserver {
-  itemFinished?(requestId: string, result: ItemResult): void
+  runStarted?(run: RunInfo): void
+  itemFinished?(requestId: string, result: ItemResult, runId: string): void
   runFinished?(run: HostRun): void
 }
 
 export interface HostRun {
   requestId: string
+  /** Absent only when the request was rejected before a run started (already running). */
+  runId?: string
   status: 'completed' | 'failed' | 'cancelled'
   plan?: OrchestrationPlan
   results: ItemResult[]
@@ -129,4 +143,6 @@ export interface QuorumHostOptions {
   dispatch: Dispatch
   view?: HostView
   observers?: HostObserver[]
+  /** Overridable for tests; defaults to a random UUID. */
+  newRunId?: () => string
 }
