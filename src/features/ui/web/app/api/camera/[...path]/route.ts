@@ -5,7 +5,10 @@ import { authorizedDesktopRequest } from '@/lib/desktop-auth'
 const allowed = new Set(['view','config','app.mjs','browser.mjs','gestures.mjs','observation.mjs','output.mjs','vendor/vision_bundle.mjs','vendor/gesture_recognizer.task','vendor/wasm/vision_wasm_internal.js','vendor/wasm/vision_wasm_internal.wasm','session','analyze','pause','resume','stop','question','result'])
 const actions = new Set(['session','analyze','pause','resume','stop','question','result'])
 async function handle(request: Request, context: { params: Promise<{ path: string[] }> }) {
-  const url = new URL(request.url)
+  // Next's development request URL can normalize 127.0.0.1 to localhost.
+  // The validated Host identifies the browser origin; never accept a remote host.
+  const internal = new URL(request.url)
+  const url = new URL(internal.protocol + '//' + (request.headers.get('host') || internal.host))
   const local = ['127.0.0.1','localhost','[::1]'].includes(url.hostname)
   const authorized = process.env.QUORUM_DESKTOP_TOKEN ? authorizedDesktopRequest(request) : process.env.NODE_ENV === 'development' && local
   if (!local || !authorized || request.headers.get('origin') && request.headers.get('origin') !== url.origin) return Response.json({error:'Camera session required.'},{status:403})
