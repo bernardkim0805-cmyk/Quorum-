@@ -18,3 +18,11 @@ The folder is included in the app under **Help → Connect VoiceOS**. Automatic 
 - The preload’s `openSetup` exposes only a fixed native action to show the integration folder. Python parallel: invoke one named callback; Racket parallel: invoke one allowed message handler. It does not expose a shell or filesystem API to the page.
 
 Further testing was stopped at the user's request. Production compilation/package creation is required to produce the installed presentation app; it is not an end-to-end VoiceOS test.
+
+## Voice handoff repair
+
+The native window previously waited for a renderer-ready IPC signal which did not arrive. `start` now puts each authenticated voice command into the desktop service's inbox and waits for the window's acknowledgement. Python parallel: `await queue.submit(command)`; Racket parallel: send a message and wait on its reply channel. This removes the separate preload readiness dependency.
+
+`enqueueVoice` validates IDs/actions, bounds pending work, and creates a reply promise with an explicit unknown-outcome timeout. Python parallel: a dictionary of futures; Racket parallel: a hash of reply channels. `nextVoiceCommands` delivers each entry once; Python: mark delivered before returning; Racket: update the entry before sending it. `finishVoiceCommand` resolves only a delivered entry and clears its timeout. Python: resolve a matching future; Racket: place the reply on the matching channel.
+
+The desktop API adds three authenticated inbox actions. Its existing session cookie, origin check, and body-size limit remain in force. The renderer's voice effect polls this inbox, routes requests through the current live/demo handler, and acknowledges the result. UI pseudocode: `receive -> active workspace handler -> update chats -> acknowledge`. Network retries fetch new commands; they never resubmit delivered work. The preload now exposes only the fixed integration-folder action.

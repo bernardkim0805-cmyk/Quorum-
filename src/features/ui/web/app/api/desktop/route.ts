@@ -1,6 +1,7 @@
 import { connection } from 'next/server'
 import { authorizedDesktopRequest as authorized } from '@/lib/desktop-auth'
 import { listConnections, connect, prepare, executeRun, cancelRun } from '@/lib/desktop-server'
+import { enqueueVoice, nextVoiceCommands, finishVoiceCommand } from '@/lib/voice-inbox'
 
 export async function GET(request: Request) {
   await connection()
@@ -16,6 +17,9 @@ export async function POST(request: Request) {
     const chunks: Uint8Array[] = []
     while (true) { const { value, done } = await reader.read(); if (done) break; length += value.length; if (length > 65536) { await reader.cancel(); throw new Error('Request too large.') } chunks.push(value) }
     const input = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    if (input.action === 'voice-enqueue') return Response.json(await enqueueVoice(input.command), { headers: { 'Cache-Control': 'no-store' } })
+    if (input.action === 'voice-next') return Response.json(nextVoiceCommands(), { headers: { 'Cache-Control': 'no-store' } })
+    if (input.action === 'voice-reply') return Response.json(finishVoiceCommand(input.id, input.result, input.error))
     if (input.action === 'connect') return Response.json({ connection: await connect(input) })
     if (input.action === 'prepare') return Response.json(await prepare(input.request))
     if (input.action === 'cancel') return Response.json(cancelRun(String(input.requestId)))

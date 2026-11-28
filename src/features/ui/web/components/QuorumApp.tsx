@@ -21,7 +21,7 @@ import { VOICEOS_ID, headmasterFor } from '@/lib/headmaster'
 import { applyDetection, scanThisComputer, type DetectionSummary } from '@/lib/detect'
 import SettingsDialog from './SettingsDialog'
 import { useSettings } from '@/lib/settings'
-import { IS_DESKTOP, startDesktopRun, loadDesktopConnections, connectDesktop } from '@/lib/desktop-client'
+import { IS_DESKTOP, startDesktopRun, loadDesktopConnections, connectDesktop, desktopRequest } from '@/lib/desktop-client'
 import { findVoiceProject, makeVoiceRequest, type VoiceCommand, type VoiceResult } from '@/lib/voiceos'
 import DemoWorkspace from './DemoWorkspace'
 
@@ -298,8 +298,25 @@ export default function QuorumApp() {
   }
 
   useEffect(() => {
-    if (!IS_DESKTOP || !window.quorumVoice) return
-    return window.quorumVoice.onCommand((command) => voiceHandler.current ? voiceHandler.current(command) : Promise.reject(new Error('Quorum is loading. Try again.')))
+    if (!IS_DESKTOP) return
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    const poll = async () => {
+      try {
+        const response = await desktopRequest({ action: 'voice-next' })
+        const { commands } = await response.json()
+        for (const command of commands as VoiceCommand[]) {
+          try {
+            if (!voiceHandler.current) throw new Error('Quorum is still loading.')
+            const result = await voiceHandler.current(command)
+            await desktopRequest({ action: 'voice-reply', id: command.id, result })
+          } catch (error) { await desktopRequest({ action: 'voice-reply', id: command.id, error: error instanceof Error ? error.message : 'Voice request failed.' }) }
+        }
+      } catch { /* Retry the local inbox after startup; never resubmit a command. */ }
+      if (!stopped) timer = setTimeout(poll, 400)
+    }
+    void poll()
+    return () => { stopped = true; clearTimeout(timer) }
   }, [])
 
   useEffect(() => {

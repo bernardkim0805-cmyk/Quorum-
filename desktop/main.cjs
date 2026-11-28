@@ -8,8 +8,6 @@ const { startVoiceBridge } = require('./voice-bridge.cjs')
 app.setName('Quorum')
 if (process.env.QUORUM_PROFILE_DIR) app.setPath('userData', path.resolve(process.env.QUORUM_PROFILE_DIR))
 let service, window, origin, voiceBridge
-let voiceReady = false
-const voiceReplies = new Map()
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', () => { if (window) { window.show(); window.focus() } })
@@ -61,13 +59,6 @@ async function start() {
     if (!trustedRenderer(event)) return
     await shell.openPath(app.isPackaged ? path.join(process.resourcesPath, 'voiceos-integration') : path.join(__dirname, '.stage/voiceos-integration'))
   })
-  ipcMain.on('quorum:voice-ready', (event) => { if (trustedRenderer(event)) voiceReady = true })
-  ipcMain.on('quorum:voice-unready', (event) => { if (trustedRenderer(event)) voiceReady = false })
-  ipcMain.on('quorum:voice-reply', (event, reply) => {
-    if (!trustedRenderer(event) || !reply || typeof reply.id !== 'string') return
-    voiceReplies.get(reply.id)?.(reply)
-  })
-  window.webContents.on('did-start-navigation', (_event, _url, _inPlace, isMainFrame) => { if (isMainFrame) voiceReady = false })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event, url) => { if (new URL(url).origin !== origin) event.preventDefault() })
   window.once('ready-to-show', () => window.show())
@@ -87,14 +78,11 @@ async function start() {
   voiceBridge = await startVoiceBridge({ directory, dispatch: async (command) => {
     if (!window || window.isDestroyed()) throw new Error('Open Quorum and try again.')
     window.show(); window.focus()
-    const deadline = Date.now() + 15000
-    while (!voiceReady && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100))
-    if (!voiceReady) throw new Error('Quorum is still loading. Try again once the window is ready.')
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { voiceReplies.delete(command.id); reject(new Error('Outcome unknown. Check Quorum before sending the task again.')) }, 20000)
-      voiceReplies.set(command.id, (reply) => { clearTimeout(timer); voiceReplies.delete(command.id); reply.error ? reject(new Error(String(reply.error).slice(0,500))) : resolve(reply.result) })
-      window.webContents.send('quorum:voice-command', command)
-    })
+    const response = await fetch(origin + '/api/desktop', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: 'quorum-desktop=' + token, Origin: origin }, body: JSON.stringify({ action: 'voice-enqueue', command }), signal: AbortSignal.timeout(23000) })
+    if (!response.ok) throw new Error('Quorum could not receive the voice request. Reopen Quorum and try again.')
+    const reply = await response.json()
+    if (reply.error) throw new Error(reply.error)
+    return reply.result
   } })
 }
 app.on('window-all-closed', () => app.quit())
