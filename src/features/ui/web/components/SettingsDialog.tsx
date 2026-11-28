@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import type { Preference } from '../../../../types'
 import { ACCOUNT, type Settings, type ThemeChoice } from '@/lib/settings'
+import { presetFor, tradeoffFor, weightsLabel } from '@/lib/bernard'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -164,6 +165,10 @@ export default function SettingsDialog({
                       { value: 'low_tokens', label: 'Cheap' },
                     ]}
                   />
+                  <p className="mt-1.5 text-[12px] text-dim tabular-nums">
+                    {weightsLabel(presetFor(settings.defaultPreference))} · sent as {tradeoffFor(presetFor(settings.defaultPreference)).qualityPercent}% quality /{' '}
+                    {tradeoffFor(presetFor(settings.defaultPreference)).tokenEfficiencyPercent}% efficiency
+                  </p>
                 </div>
                 <div>
                   <div className="mb-1.5 text-sm text-ink">Agents at once</div>

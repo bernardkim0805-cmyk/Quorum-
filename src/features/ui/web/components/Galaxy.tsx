@@ -475,7 +475,7 @@ function StatusChip({ status }: { status: string }) {
   const done = status === 'Done'
   const working = status === 'Working' || /^\d+%$/.test(status) || status === 'Planning'
   const locked = status === 'Locked'
-  const broken = status === "Can't connect"
+  const broken = status === "Can't connect" || status === 'Failed'
   const tone = broken
     ? 'bg-error-wash text-error'
     : done

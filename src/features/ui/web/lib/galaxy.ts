@@ -1,8 +1,9 @@
 import type { AgentContract, OrchestrationPlan, UserRequest, WorkItem } from '../../../../types'
 import { decisionFor, type Guardrails } from './justin'
+import type { HostItemStatus } from './host'
 import { ACCESS_SHORT, COST, QUALITY, REGISTERED, REGISTRATIONS, requiresConsent, type AccessMode, type AgentProvider, type QualityCell, type StepType } from './bernard'
 
-export type AgentStatus = 'Done' | 'Working' | 'Queued' | "Can't connect" | 'Hint only' | 'Locked'
+export type AgentStatus = 'Done' | 'Working' | 'Queued' | "Can't connect" | 'Hint only' | 'Locked' | 'Failed' | 'Blocked'
 export type OrbState = 'queued' | 'working' | 'done' | 'waiting'
 export type MarbleTexture = 'flame' | 'wave' | 'stripes' | 'disk' | 'rainbow'
 
@@ -77,18 +78,20 @@ export const isSettled = (w: WorkItem, g: Guardrails) => {
   return w.status === 'done' || d === 'guidance-only' || d === 'blocked'
 }
 
-function statusOf(agent: AgentContract | undefined, items: WorkItem[], g: Guardrails): [AgentStatus, OrbState] {
+function statusOf(agent: AgentContract | undefined, items: WorkItem[], g: Guardrails, host: Record<string, HostItemStatus>): [AgentStatus, OrbState] {
   if (agent?.status === 'offline' && items.some((w) => w.status !== 'done')) return ["Can't connect", 'queued']
   if (items.length && items.every((w) => w.status === 'done')) return ['Done', 'done']
+  if (items.some((w) => host[w.id] === 'failed')) return ['Failed', 'queued']
   if (items.some((w) => w.status === 'running')) return ['Working', 'working']
   const open = items.filter((w) => w.status !== 'done')
   if (open.some((w) => decisionFor(g, w.id) === 'locked')) return ['Locked', 'waiting']
+  if (open.length && open.every((w) => host[w.id] === 'blocked' || decisionFor(g, w.id) === 'blocked')) return ['Blocked', 'queued']
   if (open.length && open.every((w) => isSettled(w, g))) return ['Hint only', 'queued']
   return ['Queued', 'queued']
 }
 
 /** Turn a plan into orbs: one per agent that has work, in the order agents first appear. */
-export function buildAgentBodies(plan: OrchestrationPlan | null, directory: AgentContract[], g: Guardrails): AgentBody[] {
+export function buildAgentBodies(plan: OrchestrationPlan | null, directory: AgentContract[], g: Guardrails, host: Record<string, HostItemStatus> = {}): AgentBody[] {
   if (!plan) return []
   const order: string[] = []
   for (const w of plan.workItems) if (!order.includes(w.assignedAgentId)) order.push(w.assignedAgentId)
@@ -97,7 +100,7 @@ export function buildAgentBodies(plan: OrchestrationPlan | null, directory: Agen
     const agent = directory.find((a) => a.id === id)
     const items = plan.workItems.filter((w) => w.assignedAgentId === id)
     const [c1, c2] = colourFor(id)
-    const [status, orb] = statusOf(agent, items, g)
+    const [status, orb] = statusOf(agent, items, g, host)
     return {
       id,
       name: agent?.name ?? id,

@@ -26,12 +26,12 @@ Local model settings: `QUORUM_LOCAL_MODEL_URL` (default `http://127.0.0.1:11434`
 
 | Seam (`contracts.ts`) | Stand-in on `main` | Replaced by | Notes |
 |---|---|---|---|
-| `RequestSource` | CLI (`scripts/quorum.mjs`) | **bernard/claude**: VoiceOS bridge. **feature/ui**: `createUIIntegration({ onRequest })` | Wrap `onRequest` as a `RequestSource`. VoiceOS selection and attachments go in `Submission.context`. |
+| `RequestSource` | CLI (`scripts/quorum.mjs`) | **bernard/claude**: VoiceOS bridge. **feature/ui**: `createUIRequestSource()` in `src/features/ui/integration.ts` | Already wraps `createUIIntegration({ onRequest })` as a `RequestSource` (tested in `test/ui-integration.test.ts`). VoiceOS selection and attachments go in `Submission.context`. |
 | `ControlSource` | none | **Camera-branch**: control gestures (open palm → `cancel`) | Gestures never answer quizzes or unlock work. |
 | `planner` (`OrchestrationAlgorithm`) | `createSingleStepPlanner` | The orchestration algorithm. Interim: `createAssignmentPlanner` from **justin/student-guardrails** | Unchanged shared contract. |
 | `sessions` (`SessionFactory`) | `createSequentialSession` | **justin/student-guardrails**: `createWorkSession` | See the adapter below. |
 | `dispatch` (`Dispatch`) | `createLocalModelDispatch` | **bernard/claude**: connection adapters per registered agent (CLI, API key, local model) | Same message shape as Justin's `DispatchMessage`. |
-| `view` (`HostView`) | console view in the CLI | **feature/ui**: the React app's `UIOrchestrationView` | `renderItemStatus` and `renderResults` are optional extras for live progress. |
+| `view` (`HostView`) | console view in the CLI | **feature/ui**: the React app's view (`src/features/ui/web/components/QuorumApp.tsx`) | Implements `renderItemStatus` and `renderResults` and shows every `ItemStatus` (failed, waiting, locked, in review…). `renderRequest` is idempotent, since the host re-renders UI-submitted requests. |
 | `observers` (`HostObserver`) | none | **bernard/codex**: learning and telemetry | Attempt-ID alignment is still to be agreed. |
 
 ### Justin's work session as the `sessions` seam

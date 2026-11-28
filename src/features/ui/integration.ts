@@ -1,4 +1,4 @@
-import type { UserRequest } from '../../types'
+import type { OrchestrationTradeoff, UserRequest } from '../../types'
 import type { UIIntegration, UIOrchestrationView, UIRequestInput } from './contracts'
 
 export interface UIIntegrationOptions {
@@ -7,6 +7,14 @@ export interface UIIntegrationOptions {
   /** Overridable for tests. */
   now?: () => Date
   newId?: () => string
+}
+
+/**
+ * What the request bar submits: the contract's input plus the optional quality / efficiency
+ * weights from main's shared types. Extra fields keep `UIRequestInput` unchanged for other features.
+ */
+export interface UIRequestDraft extends UIRequestInput {
+  tradeoff?: OrchestrationTradeoff
 }
 
 const defaultId = (): string =>
@@ -32,7 +40,7 @@ export function createUIIntegration(options: UIIntegrationOptions = {}): UIInteg
       view = null
     },
 
-    async submitInput(input: UIRequestInput): Promise<UserRequest> {
+    async submitInput(input: UIRequestDraft): Promise<UserRequest> {
       const text = input.text.trim()
       if (!text) {
         const error = new Error('Say or type what you need help with first.')
@@ -44,12 +52,60 @@ export function createUIIntegration(options: UIIntegrationOptions = {}): UIInteg
         id: newId(),
         text,
         source: 'text',
-        preferences: { preference: input.preference, maxParallelAgents },
+        preferences: {
+          preference: input.preference,
+          maxParallelAgents,
+          ...(input.tradeoff ? { tradeoff: input.tradeoff } : {}),
+        },
         createdAt: now().toISOString(),
       }
       view?.renderRequest(request)
       options.onRequest?.(request)
       return request
+    },
+  }
+}
+
+// ---------- plugging into main's integration host (src/integration) ----------
+
+/**
+ * One submission for the host. Same shape as `Submission` in src/integration/contracts.ts
+ * (declared here structurally, so this feature still depends only on the shared types).
+ */
+export interface UISubmission {
+  request: UserRequest
+  context?: { transcript?: string }
+}
+
+/** Structurally a `RequestSource` from src/integration/contracts.ts. */
+export interface UIRequestSource {
+  onSubmission(listener: (submission: UISubmission) => void): () => void
+}
+
+/**
+ * The UI as one of the host's request sources, as src/integration/README.md describes:
+ * `createUIIntegration({ onRequest })` wrapped so each typed request reaches `host.connect`.
+ *
+ *   const { integration, source } = createUIRequestSource()
+ *   host.connect({ requests: [source] })
+ */
+export function createUIRequestSource(options: UIIntegrationOptions = {}): { integration: UIIntegration; source: UIRequestSource } {
+  const listeners = new Set<(submission: UISubmission) => void>()
+  const integration = createUIIntegration({
+    ...options,
+    onRequest: (request) => {
+      options.onRequest?.(request)
+      // Typed requests carry their text as the transcript; VoiceOS captures add selection and files.
+      for (const listener of listeners) listener({ request, context: { transcript: request.text } })
+    },
+  })
+  return {
+    integration,
+    source: {
+      onSubmission(listener) {
+        listeners.add(listener)
+        return () => void listeners.delete(listener)
+      },
     },
   }
 }

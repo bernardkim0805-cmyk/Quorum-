@@ -5,15 +5,16 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { OrchestrationPlan, UserRequest, WorkItem } from '../../../../types'
 import { formatTokens, progressOf, timeAgo, type AgentBody } from '@/lib/galaxy'
 import { decisionFor, type GuardDecision, type Guardrails, type SessionPolicy } from '@/lib/justin'
+import { HOST_STATUS_LABEL, HOST_STATUS_NOTE, type HostItemStatus } from '@/lib/host'
 import LockIcon from './LockIcon'
 import { HUB_NAME } from '@/lib/mock'
-import { ACCESS_LONG, STEP_TYPES, formatUsd, qualityBar, type QualityCell, type RoutingPreset, type StepMeta, type StepType } from '@/lib/bernard'
+import { ACCESS_LONG, STEP_TYPES, formatUsd, qualityBar, weightsLabel, type QualityCell, type RoutingPreset, type StepMeta, type StepType } from '@/lib/bernard'
 
 type Detail =
   | { kind: 'project'; title: string; request: UserRequest | null; plan: OrchestrationPlan | null; agentCount: number }
   | { kind: 'agent'; agent: AgentBody; index: number; total: number }
 
-type PillKind = WorkItem['status'] | Exclude<GuardDecision, 'allowed'>
+type PillKind = WorkItem['status'] | Exclude<GuardDecision, 'allowed'> | 'failed' | 'cancelled' | 'waiting' | 'withheld'
 const PILL: Record<PillKind, string> = {
   done: 'bg-done-wash text-done-ink',
   running: 'bg-acc-wash text-acc',
@@ -21,6 +22,10 @@ const PILL: Record<PillKind, string> = {
   locked: 'bg-gate-wash text-gate-ink',
   'guidance-only': 'bg-ground text-ink',
   blocked: 'bg-ground text-dim',
+  failed: 'bg-error-wash text-error',
+  cancelled: 'bg-ground text-dim',
+  waiting: 'bg-ground text-dim',
+  withheld: 'bg-ground text-ink',
 }
 const PILL_TEXT: Record<PillKind, string> = {
   done: 'Done',
@@ -29,6 +34,10 @@ const PILL_TEXT: Record<PillKind, string> = {
   locked: 'Locked',
   'guidance-only': 'Hint only',
   blocked: 'Blocked',
+  failed: HOST_STATUS_LABEL.failed,
+  cancelled: HOST_STATUS_LABEL.cancelled,
+  waiting: HOST_STATUS_LABEL.waiting,
+  withheld: HOST_STATUS_LABEL.withheld,
 }
 
 function Row({ label, value }: { label: string; value: string }) {
@@ -94,6 +103,7 @@ function QualityTable({ quality }: { quality: Partial<Record<StepType, QualityCe
 function WorkList({
   items,
   guard,
+  host,
   steps,
   quality,
   preset,
@@ -101,6 +111,7 @@ function WorkList({
 }: {
   items: WorkItem[]
   guard: Guardrails
+  host: Record<string, HostItemStatus>
   steps: Record<string, StepMeta>
   quality: Partial<Record<StepType, QualityCell>>
   preset: RoutingPreset
@@ -112,7 +123,10 @@ function WorkList({
       {items.map((w) => {
         const decision = w.status === 'done' ? 'allowed' : decisionFor(guard, w.id)
         const locked = decision === 'locked'
-        const pill: PillKind = decision === 'allowed' ? w.status : decision
+        // The host's live state wins for states the plan can't express (failed, waiting, in review...).
+        const live = w.status !== 'done' ? host[w.id] : undefined
+        const hostOnly = live === 'failed' || live === 'cancelled' || live === 'waiting' || live === 'withheld' ? live : undefined
+        const pill: PillKind = hostOnly ?? (decision === 'allowed' ? w.status : decision)
         const hint = decision === 'guidance-only' ? guard.policies[w.id]?.hint : undefined
         return (
           <li key={w.id} className={`rounded-xl border p-3 ${locked ? 'border-gate/35 bg-gate-wash/60' : 'border-line bg-ground/60'}`}>
@@ -130,6 +144,7 @@ function WorkList({
             )}
             <p className="mt-1 text-sm leading-normal text-dim">{w.description}</p>
             {locked && <p className="mt-1.5 text-[12px] text-gate-ink">Unlocks after you pass its quiz.</p>}
+            {hostOnly && HOST_STATUS_NOTE[hostOnly] && <p className={`mt-1.5 text-[12px] ${hostOnly === 'failed' ? 'text-error' : 'text-dim'}`}>{HOST_STATUS_NOTE[hostOnly]}</p>}
             {hint && <p className="mt-1.5 text-[12px] text-ink">Hint: {hint}</p>}
             {decision === 'blocked' && <p className="mt-1.5 text-[12px] text-dim">Your course doesn’t allow help on this part.</p>}
             {steps[w.id] && (
@@ -251,6 +266,7 @@ function Body({
   onBack,
   isSample,
   guard,
+  hostStatus,
   onAnswer,
   routing,
   connectionProblem,
@@ -260,6 +276,7 @@ function Body({
   onBack: () => void
   isSample: boolean
   guard: Guardrails
+  hostStatus: Record<string, HostItemStatus>
   onAnswer: (itemId: string, optionId: string) => void
   routing: Routing
   connectionProblem?: string
@@ -293,6 +310,7 @@ function Body({
           <Row label="Locked parts" value={String(items.filter((w) => w.status !== 'done' && decisionFor(guard, w.id) === 'locked').length)} />
         )}
         <Row label="Routing preset" value={routing.preset} />
+        <p className="-mt-1 pb-2 text-right text-[12px] text-dim tabular-nums">{weightsLabel(routing.preset)}</p>
         <Row label="Est. tokens" value={formatTokens(tokens)} />
         <Row label="Est. API spend" value={formatUsd(routing.apiSpendUsd)} />
         {d.request && <Row label="Started" value={timeAgo(d.request.createdAt)} />}
@@ -345,7 +363,7 @@ function Body({
       <Row label="Plan" value={a.planConfirmed ? 'Confirmed' : 'Not confirmed · free-tier limits assumed'} />
       <Row label="Est. tokens" value={formatTokens(a.tokens)} />
       <QualityTable quality={a.quality} />
-      <WorkList items={a.items} guard={guard} steps={routing.steps} quality={a.quality} preset={routing.preset} showCost={a.needsConsent} />
+      <WorkList items={a.items} guard={guard} host={hostStatus} steps={routing.steps} quality={a.quality} preset={routing.preset} showCost={a.needsConsent} />
       <BackButton onBack={onBack} isSample={isSample} />
     </>
   )
@@ -370,6 +388,7 @@ export default function DetailPanel({
   onBack,
   isSample,
   guard,
+  hostStatus,
   onAnswer,
   routing,
   connectionProblem,
@@ -379,6 +398,7 @@ export default function DetailPanel({
   onBack: () => void
   isSample: boolean
   guard: Guardrails
+  hostStatus: Record<string, HostItemStatus>
   onAnswer: (itemId: string, optionId: string) => void
   connectionProblem?: string
   onReconnect: (agentId: string) => void
@@ -399,7 +419,7 @@ export default function DetailPanel({
             max-sm:inset-x-2.5 max-sm:bottom-2.5 max-sm:max-h-[55%]
             sm:right-5 sm:top-5 sm:max-h-[calc(100%-40px)] sm:w-[360px]"
         >
-          <Body d={detail} onBack={onBack} isSample={isSample} guard={guard} onAnswer={onAnswer} routing={routing} connectionProblem={connectionProblem} onReconnect={onReconnect} />
+          <Body d={detail} onBack={onBack} isSample={isSample} guard={guard} hostStatus={hostStatus} onAnswer={onAnswer} routing={routing} connectionProblem={connectionProblem} onReconnect={onReconnect} />
         </motion.aside>
       )}
     </AnimatePresence>

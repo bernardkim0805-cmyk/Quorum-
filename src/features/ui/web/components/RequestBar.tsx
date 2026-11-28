@@ -2,7 +2,8 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 import type { Preference } from '../../../../types'
-import type { UIRequestInput } from '../../contracts'
+import type { UIRequestDraft } from '../../integration'
+import { presetFor, tradeoffFor, weightsLabel } from '@/lib/bernard'
 
 // Sharvesh's routing presets (Best / Balanced / Cheap), mapped onto the shared contract's preference values.
 const PREFS: Array<{ value: Preference; label: string }> = [
@@ -18,7 +19,7 @@ export default function RequestBar({
   defaultPreference = 'balanced',
   defaultMaxAgents = 4,
 }: {
-  onSubmit: (input: UIRequestInput) => Promise<unknown>
+  onSubmit: (input: UIRequestDraft) => Promise<unknown>
   busy: boolean
   leftInset?: number
   defaultPreference?: Preference
@@ -34,7 +35,8 @@ export default function RequestBar({
   async function submit(e: FormEvent) {
     e.preventDefault()
     try {
-      await onSubmit({ text, preference, maxParallelAgents })
+      // Send the exact two-weight split too (main's OrchestrationTradeoff), so the router sees numbers, not a name.
+      await onSubmit({ text, preference, maxParallelAgents, tradeoff: tradeoffFor(presetFor(preference)) })
       setText('')
     } catch {
       // the view already shows the error
@@ -63,6 +65,7 @@ export default function RequestBar({
           id="pref"
           value={preference}
           onChange={(e) => setPreference(e.target.value as Preference)}
+        title={`${presetFor(preference)}: ${weightsLabel(presetFor(preference))}`}
           className={`${field} min-h-11 w-full cursor-pointer appearance-none pl-4 pr-10`}
         >
           {PREFS.map((p) => (

@@ -2,7 +2,7 @@
 // Everything here is sample data so the UI can be demoed alone.
 // Swap `startMockOrchestrator` for the real orchestration feature once it lands.
 import type { AgentContract, OrchestrationPlan, UserRequest, WorkItem } from '../../../../types'
-import type { UIOrchestrationView } from '../../contracts'
+import type { LiveView } from './host'
 import { CONNECTION_PROBLEMS, QUALITY, REGISTERED, displayName, type StepMeta } from './bernard'
 import { NO_GUARDRAILS, decisionFor, type Guardrails } from './justin'
 
@@ -47,7 +47,7 @@ export interface MockRun {
  * Items the guardrails hold back (locked, guidance-only, blocked) never run on their own;
  * a locked item runs only after `unlock`, like Justin's work session after a verified quiz pass.
  */
-function run(request: UserRequest, view: UIOrchestrationView, start: WorkItem[], guard: Guardrails, rationale: string, firstDelay: number): MockRun {
+function run(request: UserRequest, view: LiveView, start: WorkItem[], guard: Guardrails, rationale: string, firstDelay: number): MockRun {
   let items = start
   const unlocked = new Set(guard.passed)
   const plan = (): OrchestrationPlan => ({ requestId: request.id, rationale, workItems: items })
@@ -55,11 +55,26 @@ function run(request: UserRequest, view: UIOrchestrationView, start: WorkItem[],
   const held = (w: WorkItem) =>
     decisionFor({ ...guard, passed: [...unlocked] }, w.id) !== 'allowed' || CONNECTION_PROBLEMS.has(w.assignedAgentId)
 
-  const first = setTimeout(() => view.renderPlan(plan()), firstDelay)
+  // Report held items the way the host does (locked, hint only, blocked).
+  const reportHeld = () => {
+    for (const w of items) {
+      if (w.status === 'done') continue
+      const d = decisionFor({ ...guard, passed: [...unlocked] }, w.id)
+      if (d !== 'allowed') view.renderItemStatus?.(request.id, w.id, d)
+      // A lost connection is not a dependency wait: the item stays queued and the agent shows Can't connect.
+      else if (w.status === 'running') view.renderItemStatus?.(request.id, w.id, 'running')
+      else view.renderItemStatus?.(request.id, w.id, 'pending')
+    }
+  }
+  const first = setTimeout(() => {
+    view.renderPlan(plan())
+    reportHeld()
+  }, firstDelay)
   const tick = setInterval(() => {
     const next = items.findIndex((w) => w.status !== 'done' && !held(w))
-    if (next < 0) return
+    if (next < 0) return reportHeld()
     items = items.map((w, i) => (i === next ? { ...w, status: w.status === 'queued' ? 'running' : 'done' } : w))
+    view.renderItemStatus?.(request.id, items[next].id, items[next].status === 'done' ? 'done' : 'running')
     view.renderPlan(plan())
   }, 2600)
 
@@ -91,7 +106,7 @@ const TEMPLATE: Array<Omit<WorkItem, 'id' | 'status'> & { step: StepMeta }> = [
  * New requests have no reviewed quizzes yet (only the host can supply those), so every step is
  * treated as support work. Assessed items appear once the course's policies are loaded.
  */
-export function startMockOrchestrator(request: UserRequest, view: UIOrchestrationView): { run: MockRun; guard: Guardrails; steps: Record<string, StepMeta> } {
+export function startMockOrchestrator(request: UserRequest, view: LiveView): { run: MockRun; guard: Guardrails; steps: Record<string, StepMeta> } {
   const n = Math.max(2, Math.min(TEMPLATE.length, request.preferences.maxParallelAgents))
   const picked = TEMPLATE.slice(0, n)
   const items: WorkItem[] = picked.map(({ step: _step, ...t }, i) => ({ ...t, id: `${request.id}_${i}`, status: 'queued' }))
@@ -283,7 +298,7 @@ export const SAMPLE_PROJECTS: SeedProject[] = [
 ]
 
 /** Keeps an example project moving (or held by its guardrails) like a live run would. */
-export function startProjectRun(seed: SeedProject, view: UIOrchestrationView): MockRun {
+export function startProjectRun(seed: SeedProject, view: LiveView): MockRun {
   return run(seed.request, view, seed.plan.workItems, seed.guard, seed.plan.rationale, 0)
 }
 

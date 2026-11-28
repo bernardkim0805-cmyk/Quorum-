@@ -200,3 +200,19 @@ export function connectAgent(option: ConnectOption, mode: AccessMode, localModel
   CONNECTION_PROBLEMS.delete(agentId)
   return record
 }
+
+/** The exact weights behind a preset, as main's README asks the UI to show them. */
+export function weightsLabel(preset: RoutingPreset): string {
+  const w = PRESETS[preset]
+  return `quality ${w.quality} · cost ${w.cost} · speed ${w.speed}`
+}
+
+/**
+ * The two-weight form main's shared types carry (OrchestrationTradeoff): quality vs token
+ * efficiency, from the preset's quality and cost weights. Speed gets zero weight in this form.
+ */
+export function tradeoffFor(preset: RoutingPreset): { qualityPercent: number; tokenEfficiencyPercent: number } {
+  const w = PRESETS[preset]
+  const qualityPercent = Math.round((w.quality / (w.quality + w.cost)) * 100)
+  return { qualityPercent, tokenEfficiencyPercent: 100 - qualityPercent }
+}

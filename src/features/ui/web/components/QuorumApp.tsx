@@ -4,7 +4,8 @@ import dynamic from 'next/dynamic'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { OrchestrationPlan, UserRequest } from '../../../../types'
-import type { UIOrchestrationView, UIRequestInput } from '../../contracts'
+import type { UIRequestInput } from '../../contracts'
+import type { HostItemStatus, LiveView } from '@/lib/host'
 import { createUIIntegration } from '../../integration'
 import { agentDirectory, SAMPLE_FILES, SAMPLE_PROJECTS, startMockOrchestrator, startProjectRun, type MockRun, type ProjectFile } from '@/lib/mock'
 import { PROJECT_ID, buildAgentBodies, colourFor, isSettled, progressOf, titleFor } from '@/lib/galaxy'
@@ -44,6 +45,8 @@ interface Project {
   /** Justin's Student Guardrails for this project: per-item policies, passed and attempted quizzes. */
   guard: Guardrails
   steps: Record<string, StepMeta>
+  /** Live item states from the host (renderItemStatus); the plan alone only says done or not. */
+  hostStatus: Record<string, HostItemStatus>
   example: boolean
 }
 
@@ -53,6 +56,7 @@ const SEEDED: Project[] = SAMPLE_PROJECTS.map((p) => ({
   request: p.request,
   plan: p.plan,
   guard: p.guard,
+  hostStatus: {},
   steps: p.steps,
   example: true,
 }))
@@ -98,10 +102,15 @@ export default function QuorumApp() {
 
   // The view other features call into. Plans land on whichever project made the request,
   // so projects in the background keep moving while another one is on screen.
-  const view = useMemo<UIOrchestrationView>(
+  const view = useMemo<LiveView>(
     () => ({
       renderRequest(r) {
-        setProjects((ps) => [{ id: r.id, title: titleFor(r, 'New project'), request: r, plan: null, guard: NO_GUARDRAILS, steps: {}, example: false }, ...ps])
+        // The host also renders requests the UI submitted, so adding is idempotent.
+        setProjects((ps) =>
+          ps.some((p) => p.id === r.id)
+            ? ps
+            : [{ id: r.id, title: titleFor(r, 'New project'), request: r, plan: null, guard: NO_GUARDRAILS, steps: {}, hostStatus: {}, example: false }, ...ps],
+        )
         setActiveId(r.id)
         setError(null)
         setFocusedId(null)
@@ -111,6 +120,14 @@ export default function QuorumApp() {
       },
       renderError(e) {
         setError(e.message)
+      },
+      renderItemStatus(requestId, itemId, status) {
+        setProjects((ps) => ps.map((p) => (p.id === requestId && p.hostStatus[itemId] !== status ? { ...p, hostStatus: { ...p.hostStatus, [itemId]: status } } : p)))
+      },
+      renderResults(requestId, results) {
+        setProjects((ps) =>
+          ps.map((p) => (p.id === requestId ? { ...p, hostStatus: { ...p.hostStatus, ...Object.fromEntries(results.map((r) => [r.itemId, r.status])) } } : p)),
+        )
       },
     }),
     [update],
@@ -242,7 +259,7 @@ export default function QuorumApp() {
   }, [])
 
   const directory = useMemo(() => agentDirectory(), [registryVersion]) // eslint-disable-line react-hooks/exhaustive-deps
-  const agents = useMemo(() => buildAgentBodies(plan, directory, guard), [plan, directory, guard])
+  const agents = useMemo(() => buildAgentBodies(plan, directory, guard, active.hostStatus), [plan, directory, guard, active.hostStatus])
 
   const connect = useCallback((option: ConnectOption, mode: AccessMode, localModel?: string) => {
     const record = connectAgent(option, mode, localModel)
@@ -397,7 +414,7 @@ export default function QuorumApp() {
 
         <ConnectPanel open={connectOpen} initialKey={connectKey} onClose={() => setConnectOpen(false)} onConnect={connect} version={registryVersion} />
 
-        <DetailPanel detail={detail} onBack={() => setFocusedId(null)} isSample={isSample} guard={guard} onAnswer={answerQuiz} routing={routing} connectionProblem={detail?.kind === 'agent' ? CONNECTION_PROBLEMS.get(detail.agent.id) : undefined} onReconnect={openConnect} />
+        <DetailPanel detail={detail} onBack={() => setFocusedId(null)} isSample={isSample} guard={guard} hostStatus={active.hostStatus} onAnswer={answerQuiz} routing={routing} connectionProblem={detail?.kind === 'agent' ? CONNECTION_PROBLEMS.get(detail.agent.id) : undefined} onReconnect={openConnect} />
       </main>
     </MotionConfig>
   )
