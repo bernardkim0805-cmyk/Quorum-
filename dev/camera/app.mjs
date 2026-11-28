@@ -3,8 +3,11 @@ import { createGestureGate } from '/gestures.mjs'
 const $ = id => document.getElementById(id)
 const config = await fetch('/config').then(r => r.json())
 $('variant').textContent = config.variant === 'hybrid' ? 'Hybrid camera' : 'OpenAI camera'
+$('watch').disabled = !config.liveDemo; $('review').disabled = !config.liveDemo
+if (!config.liveDemo) $('metrics').textContent = 'On-demand mode. Live assistance requires the separately authorized camera:live demo launch.'
+else $('metrics').textContent = 'Live demo extension · selected frames retained in memory for up to 60 samples, cleared when camera stops.'
 const camera = createBrowserCamera($('preview'))
-let enabled = false, watching = false, session = null, busy = false, generation = 0, history = '', frames = [], uploaded = null, lastAnalysis = 0, signature = null, change = 1, recognizer = null, lastVideoTime = -1, gesturesReady = false
+let enabled = false, watching = false, session = null, sessionStarted = 0, busy = false, generation = 0, history = '', frames = [], uploaded = null, lastAnalysis = 0, signature = null, change = 1, recognizer = null, lastVideoTime = -1, gesturesReady = false
 function status(text) { $('status').textContent = text }
 function event(name, detail) { window.dispatchEvent(new CustomEvent(name, { detail })) }
 async function post(path, data) {
@@ -30,7 +33,7 @@ async function ensureSession() {
   if (!session) {
     const ticket = generation, created = await post('/session', { consent: true, mode: 'workspace' })
     if (ticket !== generation || !$('consent').checked) { await post('/stop', { id: created.id }); throw Error('Session cancelled') }
-    session = created.id; history = ''; generation++
+    session = created.id; sessionStarted = performance.now(); history = ''; generation++
   }
 }
 async function sample() {
@@ -47,6 +50,7 @@ async function analyze(review = false) {
   if (busy) return
   try {
     await ensureSession()
+    if (!config.liveDemo) frames = []
     if (enabled) await sample()
     if (!session || !$('consent').checked) throw Error('Session cancelled')
     let selected
@@ -67,11 +71,12 @@ async function analyze(review = false) {
     const m = result.metrics
     $('metrics').textContent = `${m.calls}/60 calls · $${m.sessionUsd.toFixed(4)} session · $${m.totalUsd.toFixed(4)} total · ${m.latencyMs} ms · ${m.framesSent} frames`
     event('quorum:visual', result)
+    if (!config.liveDemo) { frames = []; await stopWatching() }
     status(watching ? 'Camera active · live assistance enabled' : 'Analysis complete · watching inactive')
   } catch (e) { report(e); if (/limit|expired|blocked|credit|key_missing/.test(e.message)) { await stopWatching(); report(e) } }
   finally { busy = false }
 }
-$('watch').onclick = async () => { try { if (!enabled) throw Error('Open the camera first'); uploaded = null; $('still').hidden = true; await ensureSession(); watching = true; await analyze() } catch (e) { report(e) } }
+$('watch').onclick = async () => { try { if (!config.liveDemo) throw Error('Live demo is not enabled'); if (!enabled) throw Error('Open the camera first'); uploaded = null; $('still').hidden = true; await ensureSession(); watching = true; await analyze() } catch (e) { report(e) } }
 $('analyze').onclick = () => analyze()
 $('review').onclick = () => analyze(true)
 $('upload').onchange = async () => {
@@ -116,6 +121,7 @@ setInterval(() => {
 setInterval(async () => {
   if (!enabled) return
   try {
+    if (watching && performance.now() - sessionStarted >= config.limits.durationMs) { await stopWatching(); frames = []; history = ''; status('Five-minute session ended · timeline cleared'); return }
     if (watching) await sample()
     if (watching && !busy && performance.now() - lastAnalysis >= 5000 && (config.variant === 'openai' || change > 0.06 || performance.now() - lastAnalysis >= 15000)) await analyze()
   } catch (e) { report(e) }

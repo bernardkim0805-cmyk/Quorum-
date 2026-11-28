@@ -11,6 +11,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 try { process.loadEnvFile(join(root, '.env.local')) } catch {}
 const port = Number(process.env.QUORUM_CAMERA_PORT || 4317)
 const origin = `http://127.0.0.1:${port}`, csrf = randomBytes(24).toString('hex')
+const liveDemo = process.argv.includes('--live-demo')
 const service = createVisionService({ key: process.env.QUORUM_OPENAI_API_KEY, ledgerPath: join(root, '.local/camera-budget.json'), learning: process.env.QUORUM_CAMERA_LEARNING === 'true' })
 const assets = new Map([
   ['/', ['dev/camera/index.html', 'text/html']], ['/app.mjs', ['dev/camera/app.mjs', 'text/javascript']],
@@ -25,7 +26,7 @@ const server = createServer(async (req, res) => {
   try {
     if (req.headers.host !== new URL(origin).host) throw new CameraError('invalid_host', 403)
     const path = new URL(req.url, origin).pathname
-    if (req.method === 'GET' && path === '/config') return send(200, { csrf, variant, limits: LIMITS, configured: Boolean(process.env.QUORUM_OPENAI_API_KEY), learning: process.env.QUORUM_CAMERA_LEARNING === 'true' })
+    if (req.method === 'GET' && path === '/config') return send(200, { csrf, variant, liveDemo, limits: LIMITS, configured: Boolean(process.env.QUORUM_OPENAI_API_KEY), learning: process.env.QUORUM_CAMERA_LEARNING === 'true' })
     if (req.method === 'GET' && (assets.has(path) || path.startsWith('/vendor/'))) {
       let file, mime
       if (assets.has(path)) [file, mime] = assets.get(path)

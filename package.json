@@ -11,7 +11,8 @@
     "download": "zip -r quorum-contracts.zip README.md package.json package-lock.json tsconfig.json src -x '**/.DS_Store'",
     "camera": "node scripts/camera-server.mjs",
     "camera:assets": "node scripts/camera-assets.mjs",
-    "test:camera": "node --test test/camera.test.mjs"
+    "test:camera": "node --test test/camera.test.mjs",
+    "camera:live": "node scripts/camera-server.mjs --live-demo"
   },
   "devDependencies": {
     "typescript": "latest"
