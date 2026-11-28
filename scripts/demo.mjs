@@ -95,7 +95,8 @@ try {
     selectedFile: { path: 'assignment.md', excerpt: 'Calculate a weighted grade from scores and weights.' },
   }, dispatch, {
     // Demo-only approval for synthetic inputs and known local fixtures.
-    approveContext: () => ({ transcript: true, selectedFile: true, upstreamSummaries: true }),
+    briefDisclosure: { transcript: true },
+    approveContext: () => ({ selectedFile: true, upstreamSummaries: true }),
     reviewOutput: async () => true,
   })
   const first = await session.run()

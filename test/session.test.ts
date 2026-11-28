@@ -113,13 +113,29 @@ test('adapter categories and retry policy survive normalization without raw deta
     [{ httpStatus: 403 }, { category: 'permission_denied', retryable: false }],
     [{ name: 'TimeoutError' }, { category: 'timeout', retryable: true }],
     [{ code: 'ECONNRESET' }, { category: 'network', retryable: true }],
-    [{ category: 'unknown_outcome', httpStatus: 500 }, { category: 'provider_error', retryable: false }],
+    [{ category: 'unknown_outcome', httpStatus: 500, retryable: true }, { category: 'unknown_outcome', retryable: false }],
   ]
   for (const [error, expected] of cases) {
     const session = createWorkSession(plan(item('x')), new Map(), {}, async () => {
       throw { ...error, message: 'private' }
     }, controls)
     assert.deepEqual((await session.run())[0], { itemId: 'x', status: 'failed', error: expected, usage })
+  }
+})
+
+test('failed dispatch retains valid reported counts and leaves invalid or missing counts null', async () => {
+  for (const [reported, expected] of [
+    [{ inputTokens: 17, outputTokens: 0 }, { inputTokens: 17, outputTokens: 0 }],
+    [{ inputTokens: -1, outputTokens: 3 }, { inputTokens: null, outputTokens: 3 }],
+    [{ outputTokens: '12' }, usage],
+    [undefined, usage],
+  ]) {
+    const session = createWorkSession(plan(item('x')), new Map(), {}, async () => {
+      throw { category: 'provider_error', usage: reported }
+    }, controls)
+    assert.deepEqual((await session.run())[0], {
+      itemId: 'x', status: 'failed', error: { category: 'provider_error', retryable: false }, usage: expected,
+    })
   }
 })
 
@@ -135,7 +151,10 @@ test('optional context requires per-field approval and legacy paths are never fo
     payloads.push(JSON.parse(user))
     return output
   }
-  const base = { requestId: 'request', itemId: 'x', title: 'x', description: 'Work description' }
+  const base = {
+    brief: { requestId: 'request', files: [{ refId: 'opaque', mimeType: 'text/plain', byteCount: 4 }] },
+    requestId: 'request', itemId: 'x', title: 'x', description: 'Work description',
+  }
   const [done] = await createWorkSession(plan(item('x')), new Map(), context, dispatch, controls).run()
   assert.deepEqual(done.usage, usage)
   await createWorkSession(plan(item('x')), new Map(), context, dispatch, {
@@ -145,4 +164,34 @@ test('optional context requires per-field approval and legacy paths are never fo
   assert.deepEqual(payloads, [base, {
     ...base, selectedFile: { excerpt: 'legacy' }, selection: context.selection, files: context.files,
   }])
+})
+
+test('eligible items share exact brief bytes and receive only their approved file excerpts', async () => {
+  const files = [
+    { refId: 'first', mimeType: 'text/plain', byteCount: 9_000, excerpt: 'x'.repeat(9_000) },
+    { refId: 'second', mimeType: 'text/plain', byteCount: 6, excerpt: 'secret' },
+  ]
+  const messages: string[] = []
+  const session = createWorkSession(plan(item('x'), item('y')), new Map(), {
+    transcript: 'Summarize this.', selection: { text: 'Selected', provenance: 'adapter-read' }, files,
+  }, async ({ user }) => { messages.push(user); return output }, {
+    ...controls,
+    briefDisclosure: { transcript: true, selection: true },
+    approveContext: ({ itemId }) => itemId === 'x' ? { files: ['first'] } : {},
+  })
+  await session.run()
+  const prefix = (message: string) => message.slice(0, message.indexOf('},"requestId":') + 1)
+  assert.ok(prefix(messages[0]).startsWith('{"brief":'))
+  assert.equal(prefix(messages[0]), prefix(messages[1]))
+  const [first, second] = messages.map(message => JSON.parse(message))
+  assert.deepEqual(first.brief, {
+    requestId: 'request',
+    instruction: 'Summarize this.',
+    selection: { text: 'Selected', provenance: 'adapter-read' },
+    files: files.map(({ refId, mimeType, byteCount }) => ({ refId, mimeType, byteCount })),
+  })
+  assert.deepEqual(first.files, [{ ...files[0], excerpt: 'x'.repeat(8_000) }])
+  assert.equal(second.files, undefined)
+  assert.equal(second.transcript, undefined)
+  assert.equal(second.selection, undefined)
 })

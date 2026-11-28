@@ -6,6 +6,7 @@ const retryableByCategory = {
   network: true,
   provider_error: false,
   invalid_response: false,
+  unknown_outcome: false,
 } as const
 
 export type DispatchErrorCategory = keyof typeof retryableByCategory
@@ -40,7 +41,7 @@ export function classifyDispatchError(error: unknown): DispatchFailure {
     category = 'provider_error'
   }
   const retryable = category === 'auth_failed' || category === 'permission_denied' || category === 'invalid_response' ||
-    details.category === 'unknown_outcome' || details.category === 'config_invalid'
+    category === 'unknown_outcome' || details.category === 'config_invalid'
     ? false
     : typeof details.retryable === 'boolean' ? details.retryable
       : retryableByCategory[category] || (category === 'provider_error' && typeof status === 'number' && status >= 500 && status < 600)

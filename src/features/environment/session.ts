@@ -2,8 +2,8 @@ import type { OrchestrationPlan, WorkItem } from '../../types.js'
 import type { AssignmentQuiz } from '../learning/quiz.js'
 import { checkQuiz } from '../learning/quiz.ts'
 import type { StudentGuardrailContext } from '../student-guardrails/contracts.js'
-import { prepareWorkItem } from './runtime.ts'
-import type { ContextDisclosure, WorkItemContext } from './runtime.js'
+import { buildRequestBrief, prepareWorkItem } from './runtime.ts'
+import type { BriefDisclosure, ContextDisclosure, WorkItemContext } from './runtime.js'
 import { classifyDispatchError } from './dispatch-error.ts'
 import type { DispatchFailure } from './dispatch-error.js'
 
@@ -39,6 +39,8 @@ export interface AgentOutput {
 export interface HostDispatchControls {
   /** Resolve from trusted host configuration. Existing sessions default to assignment mode. */
   mode?: 'assignment' | 'workspace'
+  /** Approve only fields authorized for every agent that can receive this session's brief. */
+  briefDisclosure?: BriefDisclosure
   approveContext?: (scope: { requestId: string; itemId: string; agentId: string }) => ContextDisclosure
   reviewOutput: (message: DispatchMessage, output: Readonly<AgentOutput>) => Promise<boolean>
 }
@@ -65,6 +67,7 @@ export function createWorkSession(
   plan = structuredClone(plan)
   policies = structuredClone(policies)
   context = structuredClone(context)
+  const brief = buildRequestBrief(plan.requestId, context, controls.briefDisclosure)
   const workspaceMode = controls.mode === 'workspace'
   if (workspaceMode && policies.size) {
     throw new Error('Workspace sessions cannot accept assignment policies.')
@@ -106,7 +109,7 @@ export function createWorkSession(
       const prepared = prepareWorkItem(plan, item.id, itemPolicy, { ...context, upstreamSummaries },
         dependencies.every(dependency => dependency?.status === 'done')
           ? () => controls.approveContext?.({ requestId: plan.requestId, itemId: item.id, agentId: item.assignedAgentId }) ?? {}
-          : undefined)
+          : undefined, brief)
       let result: ItemOutcome
       let usage = unknownUsage
       if (prepared.status === 'blocked') {
@@ -133,13 +136,12 @@ export function createWorkSession(
           attemptId: crypto.randomUUID(),
           attemptNumber: 1,
         }
+        let dispatchReturned = false
         try {
           const raw = await waitForAttempt(message.signal, () => dispatch({ ...message }))
+          dispatchReturned = true
           message.signal.throwIfAborted()
-          usage = {
-            inputTokens: tokenCount(raw?.usage?.inputTokens),
-            outputTokens: tokenCount(raw?.usage?.outputTokens),
-          }
+          usage = readUsage(raw?.usage) ?? unknownUsage
           if (typeof raw?.summary !== 'string' || typeof raw.artifact !== 'string') {
             result = { itemId: item.id, status: 'failed', error: { category: 'invalid_response', retryable: false } }
           } else {
@@ -149,6 +151,9 @@ export function createWorkSession(
             result = approved === true ? { itemId: item.id, status: 'done', output } : { itemId: item.id, status: 'withheld' }
           }
         } catch (error) {
+          if (!dispatchReturned && !message.signal.aborted && error !== null && typeof error === 'object' && 'usage' in error) {
+            usage = readUsage(error.usage) ?? usage
+          }
           result = message.signal.aborted
             ? { itemId: item.id, status: 'cancelled' }
             : { itemId: item.id, status: 'failed', error: classifyDispatchError(error) }
@@ -179,7 +184,13 @@ export function createWorkSession(
   }
 }
 
-function tokenCount(value: number | null | undefined): number | null {
+function readUsage(value: unknown): TokenUsage | undefined {
+  if (value === null || typeof value !== 'object') return
+  const usage = value as Partial<Record<keyof TokenUsage, unknown>>
+  return { inputTokens: tokenCount(usage.inputTokens), outputTokens: tokenCount(usage.outputTokens) }
+}
+
+function tokenCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
 }
 

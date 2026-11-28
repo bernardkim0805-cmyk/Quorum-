@@ -1,4 +1,5 @@
 import type { StudentGuardrailContext, StudentGuardrailDecision } from './contracts.js'
+import { CAMERA_CONTROL_RULE } from '../environment/policy.ts'
 
 const environmentPrompt = [
   'You are a Quorum agent helping a student with a coding assignment.',
@@ -8,6 +9,7 @@ const environmentPrompt = [
   'Read only authorized files and write only to your assigned output slot when the host permits writes.',
   'Respect instructor requirements for disclosure and attribution. Flag material whose permission or provenance is unclear.',
   'Never include credentials, personal information, or raw camera frames in outputs, shared notes, or logs.',
+  CAMERA_CONTROL_RULE,
   'Report what you checked, what changed, and any blockers. Never claim a check you did not run.',
 ].join('\n')
 

@@ -2,24 +2,8 @@ import type { OrchestrationPlan, WorkItem } from '../../types.js'
 import type { StudentGuardrailContext } from '../student-guardrails/contracts.js'
 import { evaluateStudentGuardrails } from '../student-guardrails/implementation.ts'
 
-const providerKeyNames = {
-  anthropic: 'ANTHROPIC_API_KEY',
-  gemini: 'GEMINI_API_KEY',
-} as const
-
-export type ModelProvider = keyof typeof providerKeyNames
-
-/** Server-side placeholder for the credentials adapter used by the API wrapper. */
-export function createProviderCredentials(env: Readonly<Record<string, string | undefined>>) {
-  return {
-    getApiKey(provider: ModelProvider): string {
-      const name = providerKeyNames[provider]
-      const key = env[name]?.trim()
-      if (!key) throw new Error(`Missing provider configuration: ${name}`)
-      return key
-    },
-  }
-}
+/** Legacy provider identifiers. Agent registration owns connection selection. */
+export type ModelProvider = 'anthropic' | 'gemini'
 
 export interface WorkItemContext {
   transcript?: string
@@ -33,8 +17,34 @@ export interface ContextDisclosure {
   transcript?: boolean
   selectedFile?: boolean
   selection?: boolean
-  files?: boolean
+  files?: boolean | string[]
   upstreamSummaries?: boolean
+}
+
+/** The host approves these captured fields for every recipient of the brief. */
+export type BriefDisclosure = Pick<ContextDisclosure, 'transcript' | 'selection'>
+
+export function buildRequestBrief(
+  requestId: string,
+  context: WorkItemContext,
+  disclosure: BriefDisclosure = {},
+) {
+  const instruction = disclosure.transcript === true ? context.transcript?.slice(0, 4_000) : undefined
+  const selection = disclosure.selection === true ? boundedSelection(context.selection) : undefined
+  return {
+    json: JSON.stringify({
+      requestId,
+      instruction,
+      selection,
+      files: context.files?.slice(0, 10).map(({ refId, mimeType, byteCount }) => ({ refId, mimeType, byteCount })) ?? [],
+    }),
+    includesInstruction: instruction !== undefined,
+    includesSelection: selection !== undefined,
+  }
+}
+
+function boundedSelection(selection: WorkItemContext['selection']) {
+  return selection && { text: selection.text.slice(0, 4_000), provenance: selection.provenance }
 }
 
 type WorkItemPolicy = Pick<StudentGuardrailContext, 'workKind' | 'assignmentPolicy' | 'quizPass'>
@@ -55,6 +65,7 @@ export function prepareWorkItem(
   policy: WorkItemPolicy,
   context: WorkItemContext,
   approveContext?: () => ContextDisclosure,
+  sharedBrief?: ReturnType<typeof buildRequestBrief>,
 ) {
   const item = plan.workItems.find(candidate => candidate.id === itemId)
   if (!item) throw new Error(`Work item is missing from the plan: ${itemId}`)
@@ -71,6 +82,13 @@ export function prepareWorkItem(
   if (decision.status === 'guidance-only') return { status: 'guidance-only' } as const
   const disclosure = approveContext?.() ?? {}
   const selectedFile = disclosure.selectedFile === true ? context.selectedFile : undefined
+  const brief = sharedBrief ?? buildRequestBrief(plan.requestId, context, disclosure)
+  const fileApproval = disclosure.files
+  const files = context.files?.slice(0, 10).flatMap(({ refId, mimeType, byteCount, excerpt }) =>
+    excerpt !== undefined && (fileApproval === true || Array.isArray(fileApproval) && fileApproval.includes(refId))
+      ? [{ refId, mimeType, byteCount, excerpt: excerpt.slice(0, 8_000) }]
+      : [],
+  )
 
   return {
     status: decision.status,
@@ -78,32 +96,24 @@ export function prepareWorkItem(
     system: plan.tradeoff
       ? [
           decision.systemPrompt,
-          `The student chose ${plan.tradeoff.qualityPercent}% project quality and ${plan.tradeoff.tokenEfficiencyPercent}% token efficiency.`,
+          `The ${'mode' in policy ? 'user' : 'student'} chose ${plan.tradeoff.qualityPercent}% project quality and ${plan.tradeoff.tokenEfficiencyPercent}% token efficiency.`,
           'Use this balance to guide effort and concision within the assigned scope and all host restrictions.',
         ].join('\n')
       : decision.systemPrompt,
-    user: JSON.stringify({
+    user: `{"brief":${brief.json},${JSON.stringify({
       requestId: plan.requestId,
       itemId: item.id,
       title: item.title,
       description: item.description,
-      transcript: disclosure.transcript === true ? context.transcript?.slice(0, 4_000) : undefined,
+      transcript: !brief.includesInstruction && disclosure.transcript === true ? context.transcript?.slice(0, 4_000) : undefined,
       selectedFile: selectedFile && {
         excerpt: selectedFile.excerpt.slice(0, 8_000),
       },
-      selection: disclosure.selection === true && context.selection ? {
-        text: context.selection.text.slice(0, 4_000),
-        provenance: context.selection.provenance,
-      } : undefined,
-      files: disclosure.files === true ? context.files?.slice(0, 10).map(file => ({
-        refId: file.refId,
-        mimeType: file.mimeType,
-        byteCount: file.byteCount,
-        excerpt: file.excerpt?.slice(0, 8_000),
-      })) : undefined,
+      selection: !brief.includesSelection && disclosure.selection === true ? boundedSelection(context.selection) : undefined,
+      files: files?.length ? files : undefined,
       upstreamSummaries: disclosure.upstreamSummaries === true
         ? context.upstreamSummaries?.slice(0, 10).map(summary => summary.slice(0, 1_000))
         : undefined,
-    }),
+    }).slice(1)}`,
   }
 }

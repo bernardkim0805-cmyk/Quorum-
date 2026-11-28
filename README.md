@@ -28,7 +28,7 @@ This checkout includes Justin's environment and guardrail work plus local integr
 
 | Owner | What this checkout has | What connects at merge |
 |---|---|---|
-| Bernard | A final-transcript input, synthetic selected-file excerpt, dispatch callback, and server-side credential lookup | Connect VoiceOS MCP and cursor/file capture to the transcript and approved context. Connect the multi-API wrapper to dispatch. Feed measured usage into the efficiency checker. |
+| Bernard | A final-transcript input, capture brief, and dispatch callback | Connect VoiceOS MCP capture to the approved context. Bind registered agent connections to dispatch and feed measured usage into the efficiency checker. |
 | Sharvesh | A predefined dependency graph and a fallback planner with fixed quality scores and token estimates | Supply work division and model routing through `OrchestrationAlgorithm.createPlan`. Use measured costs, tokens, and model benchmarks when available. |
 | Kenneth | UI contracts and terminal output | Connect chat, plan progress, approved artifacts, and user preferences to the UI. Coordinate video production with the team. |
 | Justin | Workspace and assignment prompts, context disclosure, output review boundary, and assignment-policy enforcement | Keep mode selection, context approval, and output review in the production host. |
@@ -39,13 +39,13 @@ This checkout includes Justin's environment and guardrail work plus local integr
 1. VoiceOS captures a request and any approved selected context. Call [`planVoiceRequest`](src/features/voice/preferences.ts) with a final transcript, request defaults, connected agents, and the planner. For a preference-only utterance, use `applyVoicePreferences` and let the host save the result.
 2. The planner returns an `OrchestrationPlan` with stable request and work item IDs, assignments, estimated tokens, and optional `dependsOn` IDs. The CLI's [fallback planner](src/features/algorithm/planner.ts) routes a fixed list of steps. The merge should supply real task decomposition.
 3. The host opens a [work session](src/features/environment/session.ts) with the plan, trusted per-item policy, approved context, the dispatcher, and review controls. It runs dependencies serially and skips model calls for blocked, guidance-only, and locked items.
-4. For eligible items, [`prepareWorkItem`](src/features/environment/runtime.ts) builds separate system and user messages. Optional transcript text, selected excerpts, and upstream summaries require host approval. Resolve provider keys inside the backend wrapper using `.env.example` as the configuration template.
+4. For eligible items, [`prepareWorkItem`](src/features/environment/runtime.ts) builds separate system and user messages. Every user message starts with the same request brief. Transcript and selection text require approval, and file excerpts and upstream summaries are approved per item. The host binds a ready-to-use agent connection from Bernard's registration flow to dispatch.
 5. Dispatch returns a summary and artifact. The host reviewer must approve both before the session releases either or makes the summary available to downstream work. A refused review leaves the item withheld. In assignment mode, verified quiz progress can unlock only the matching work item.
 
 ### Placeholders to resolve
 
 - **Workspace mode.** General collaboration uses an empty policy map and `mode: 'workspace'`. Assignment sessions use trusted per-item policies and default to `mode: 'assignment'`. The production host selects the mode from its authorized workspace configuration. Both modes require context approval and output review.
-- **Live capture and execution.** The CLI supplies sample inputs and deterministic outputs. The production host owns VoiceOS event wiring, selected context approval, provider selection, credential injection, and a real output reviewer.
+- **Live capture and execution.** The CLI supplies sample inputs and deterministic outputs. The production host owns VoiceOS event wiring, context approval, dispatch through registered agent connections, and output review.
 - **Efficiency.** A spoken “40% token efficient” means 40% efficiency and 60% quality. The split changes routing in the fallback planner. A token budget is a separate estimate constraint. Actual token usage, cost, latency, and supported parallel execution remain integration work.
 - **Session storage.** Plans, results, and quiz attempts are in memory. The CLI shows output in the terminal. Shared task state, durable quiz attempts, and any workspace file writes belong to the production host. Review state and quiz answers stay on the server.
 

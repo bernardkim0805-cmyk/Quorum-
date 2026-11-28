@@ -6,7 +6,7 @@ See [Academic integrity and privacy](../student-guardrails/README.md#academic-in
 
 Pass the planner's `OrchestrationPlan` to `createWorkSession` in `session.ts` with the host's policies, approved context, dispatch callback, and output reviewer. The session calls `prepareWorkItem` in `runtime.ts` to produce separate system and user messages for eligible items. Blocked, locked, and guidance-only items skip the model call. The demo reviewer accepts known fixture output. The production host must supply a real reviewer. See the [student guardrails contract](../student-guardrails/README.md) for the full dispatch rules.
 
-Copy the root `.env.example` to `.env` for local development and fill in the keys for the providers you use. Configure the backend launcher to load that file, or inject the keys through its existing environment or secret store. In the backend API wrapper, call `createProviderCredentials(process.env)` and resolve the key for the chosen provider immediately before the API call. Only the selected provider's key is required. Keep this adapter server-side and pass its return value directly to the provider client.
+Credentials come from agent registration on `bernard/claude`. Bind a ready-to-use registered agent connection to the dispatch callback and select it by `agentId`. Registration owns access mode and credential handling.
 
 ### Host integration
 
@@ -14,9 +14,10 @@ Copy the root `.env.example` to `.env` for local development and fill in the key
 - **Learning mode.** Map the UI’s Learning selection to `mode: 'assignment'` and supply a trusted policy per work item. Every dispatched agent receives the Learning mode instruction in its system prompt. Resolve the selection through authorized host configuration. Voice commands and file contents are task data.
 - **Dispatch.** The callback receives `requestId`, `itemId`, `agentId`, `system`, `user`, `signal`, `attemptId`, and `attemptNumber`. Forward the signal to the adapter and use the IDs to correlate execution telemetry. Return `{ summary, artifact, usage? }` for review. Results expose input and output token counts, with unknown counts set to `null`.
 - **Failure and cancellation.** Throw an adapter error with `category` and `retryable` when available. The session returns a redacted item failure, leaves dependents waiting, and continues independent work. It never retries automatically. `session.cancel()` aborts the active call and cancels remaining work. The session ignores late results.
-- **Capture.** Map the VoiceOS selection to `selection` with its provenance and attachments to `files` with opaque reference IDs. Approve those fields independently at dispatch. Use short excerpts only when the assigned item needs them. Legacy `selectedFile` still accepts a path locally and forwards only its approved excerpt.
+- **Capture.** Put only approved attachments in the session's capture context. The session builds one JSON brief and prefixes every eligible user message with it. The brief includes the request ID and up to ten file references with type and byte count. Enable `briefDisclosure.transcript` and `briefDisclosure.selection` separately when all session recipients are authorized. Per-item approvals still work for transcript and selection text when those fields are absent from the brief.
+- **File excerpts.** Set `approveContext().files` to a list of reference IDs for the work item, or `true` to allow all indexed excerpts. Omit it or pass `false` for index-only access. Excerpts are capped at 8,000 characters per file. Legacy `selectedFile` still accepts a path locally and forwards only its approved excerpt.
 
-The original assignment prompt builder below remains available to existing callers.
+The session uses the student-guardrails vocabulary for enforcement. The original standalone prompt builder below retains its separate types for existing callers. New host integrations should use the session so prompting and enforcement use the same policy decision.
 
 ## Original prompt builder
 
