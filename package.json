@@ -9,12 +9,13 @@
     "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
     "quorum": "node --experimental-strip-types --no-warnings scripts/quorum.mjs",
     "demo": "node --experimental-strip-types --no-warnings scripts/demo.mjs",
-    "download": "zip -r quorum-contracts.zip README.md package.json package-lock.json tsconfig.json .env.example src scripts -x '**/.DS_Store'",
+    "download": "rm -f quorum-contracts.zip && zip -r quorum-contracts.zip README.md package.json package-lock.json tsconfig.json .env.example config/connections.example.json docs/plans src scripts -x '**/.DS_Store' '.env.local' '*/.env*' '.local/*' '*/.local/*' '*.local' '*.local.*' 'secrets/*' '*/secrets/*' 'credentials/*' '*/credentials/*' '*.pem' '*.key' 'data/*' '*/data/*' 'artifacts/*' '*/artifacts/*'",
     "camera": "node scripts/camera-server.mjs",
     "camera:assets": "node scripts/camera-assets.mjs",
     "test:camera": "node --test test/camera.test.mjs"
   },
   "devDependencies": {
-    "typescript": "latest"
+    "typescript": "latest",
+    "@types/node": "^22.20.7"
   }
 }

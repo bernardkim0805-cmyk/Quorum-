@@ -5,6 +5,7 @@
     "moduleResolution": "Bundler",
     "rewriteRelativeImportExtensions": true,
     "strict": true,
+    "types": ["node"],
     "declaration": true,
     "emitDeclarationOnly": true,
     "rootDir": "src",

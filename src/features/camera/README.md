@@ -12,7 +12,7 @@ The test page defaults to Local Ollama. Set QUORUM_CAMERA_VISION_MODEL in ignore
 
 OpenAI Terra is offered only when QUORUM_OPENAI_API_KEY exists in ignored .env.local. The user must explicitly select it and consent. Changing agents clears consent, stops the session and clears its text context. Keys stay on the backend and are never included in Git, browser responses or logs.
 
-The test-page connections have explicit development IDs demo-local and demo-openai; they do not pretend to be registered agents. When registration reaches main, the host supplies its registered, connected, authorized vision agent to createVisionService({ executor, ledgerPath, learning? }). The VisionExecutor interface is in vision-executor.ts. The service itself has no provider fetch, key, model or URL. Trusted local executors declare billing: 'local'; other executors default to conservative paid-call reservations. There is no automatic fallback.
+The test-page connections have explicit development IDs demo-local and demo-openai; they do not pretend to be registered agents. Registration is now on main; the host supplies its registered, connected, authorized vision agent to createVisionService({ executor, ledgerPath, learning? }). The VisionExecutor interface is in vision-executor.ts. The service itself has no provider fetch, key, model or URL. Trusted local executors declare billing: 'local'; other executors default to conservative paid-call reservations. There is no automatic fallback.
 
 ## Capture and retention
 
