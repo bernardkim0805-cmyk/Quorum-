@@ -5,14 +5,18 @@ import { fileURLToPath } from 'node:url'
 import { stripTypeScriptTypes } from 'node:module'
 import { resolve, join } from 'node:path'
 import { createVisionService, CameraError, LIMITS } from '../src/features/camera/core.mjs'
-import { variant } from '../src/features/camera/variant.mjs'
+import { createLocalExecutor, createOpenAIExecutor } from '../src/features/camera/executors.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 try { process.loadEnvFile(join(root, '.env.local')) } catch {}
 const port = Number(process.env.QUORUM_CAMERA_PORT || 4317)
 const origin = `http://127.0.0.1:${port}`, csrf = randomBytes(24).toString('hex')
-const liveDemo = process.argv.includes('--live-demo')
-const service = createVisionService({ key: process.env.QUORUM_OPENAI_API_KEY, ledgerPath: join(root, '.local/camera-budget.json'), learning: process.env.QUORUM_CAMERA_LEARNING === 'true' })
+const services = new Map([
+  ['local', createVisionService({ executor: createLocalExecutor({ baseUrl: process.env.QUORUM_LOCAL_MODEL_URL, model: process.env.QUORUM_CAMERA_VISION_MODEL }), ledgerPath: join(root, '.local/camera-budget.json'), learning: process.env.QUORUM_CAMERA_LEARNING === 'true' })],
+])
+if (process.env.QUORUM_OPENAI_API_KEY) services.set('openai', createVisionService({ executor: createOpenAIExecutor({ key: process.env.QUORUM_OPENAI_API_KEY }), ledgerPath: join(root, '.local/camera-budget.json'), learning: process.env.QUORUM_CAMERA_LEARNING === 'true' }))
+const owners = new Map()
+let busy = false, lastCall = -Infinity
 const assets = new Map([
   ['/', ['dev/camera/index.html', 'text/html']], ['/app.mjs', ['dev/camera/app.mjs', 'text/javascript']],
   ['/gestures.mjs', ['src/features/camera/gestures.mjs', 'text/javascript']], ['/browser.mjs', ['src/features/camera/browser.ts', 'text/javascript']],
@@ -26,7 +30,7 @@ const server = createServer(async (req, res) => {
   try {
     if (req.headers.host !== new URL(origin).host) throw new CameraError('invalid_host', 403)
     const path = new URL(req.url, origin).pathname
-    if (req.method === 'GET' && path === '/config') return send(200, { csrf, variant, liveDemo, limits: LIMITS, configured: Boolean(process.env.QUORUM_OPENAI_API_KEY), learning: process.env.QUORUM_CAMERA_LEARNING === 'true' })
+    if (req.method === 'GET' && path === '/config') return send(200, { csrf, limits: LIMITS, configured: Boolean(process.env.QUORUM_OPENAI_API_KEY), learning: process.env.QUORUM_CAMERA_LEARNING === 'true' })
     if (req.method === 'GET' && (assets.has(path) || path.startsWith('/vendor/'))) {
       let file, mime
       if (assets.has(path)) [file, mime] = assets.get(path)
@@ -45,12 +49,16 @@ const server = createServer(async (req, res) => {
     for await (const chunk of req) { bytes += chunk.length; if (bytes > 650000) throw new CameraError('request_too_large', 413); chunks.push(chunk) }
     let body
     try { body = JSON.parse(Buffer.concat(chunks).toString()) } catch { throw new CameraError('invalid_json') }
-    if (path === '/session') return send(200, service.start(body))
-    if (path === '/stop') { service.stop(body.id); return send(200, { stopped: true }) }
+    if (path === '/session') return send(200, (() => { const service = services.get(body.executor ?? 'local'); if (!service) throw new CameraError('executor_unavailable', 503); const result = service.start(body); owners.set(result.id, service); return result })())
+    const service = owners.get(body.id)
+    if (path === '/stop') { service?.stop(body.id); owners.delete(body.id); return send(200, { stopped: true }) }
+    if (!service) throw new CameraError('session_expired', 403)
+    if (busy || Date.now() - lastCall < LIMITS.intervalMs) throw new CameraError('rate_limit', 429)
+    busy = true; lastCall = Date.now()
     const abort = () => { if (!res.writableEnded) service.stop(body.id) }
     res.on('close', abort)
-    try { send(200, await service.analyze(body.id, body)) } finally { res.off('close', abort) }
+    try { send(200, await service.analyze(body.id, body)) } finally { busy = false; res.off('close', abort) }
   } catch (e) { if (!res.headersSent) send(e instanceof CameraError ? e.status : 500, { error: e instanceof CameraError ? e.code : 'request_failed' }); else res.end() }
 })
 server.requestTimeout = 35000; server.headersTimeout = 10000
-server.listen(port, '127.0.0.1', () => console.log(`Quorum camera (${variant}): ${origin}`))
+server.listen(port, '127.0.0.1', () => console.log(`Quorum camera (local gestures + on-demand vision): ${origin}`))
