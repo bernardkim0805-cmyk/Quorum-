@@ -7,13 +7,14 @@ import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { AccessMode, AgentProvider, RegistrationRecord } from './registration'
+import { isLogoRef } from './logo.ts'
 
 export interface AgentStoreFile {
   schemaVersion: 1
   agents: RegistrationRecord[]
 }
 
-const PROVIDERS: AgentProvider[] = ['claude', 'codex', 'local-model', 'custom-api']
+const PROVIDERS: AgentProvider[] = ['claude', 'codex', 'gemini', 'local-model', 'custom-api']
 const MODES: AccessMode[] = ['cli-subscription', 'cli-free', 'api-key', 'local-model']
 
 export class AgentStoreError extends Error {}
@@ -28,7 +29,9 @@ function isRecord(value: unknown): value is RegistrationRecord {
     PROVIDERS.includes(r.provider as AgentProvider) &&
     MODES.includes(r.mode as AccessMode) &&
     typeof r.planConfirmed === 'boolean' &&
-    typeof r.registeredAt === 'string'
+    typeof r.registeredAt === 'string' &&
+    (r.displayName === undefined || (typeof r.displayName === 'string' && r.displayName.length <= 40)) &&
+    (r.logo === undefined || isLogoRef(r.logo))
   )
 }
 

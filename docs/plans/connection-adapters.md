@@ -29,11 +29,12 @@ Quorum must work for people without paid plans. When someone registers an agent,
 
 Registration flow:
 
-1. **Pick the agent:** Claude, ChatGPT/Codex, local model, or another API or MCP server.
+1. **Pick the agent:** Claude, ChatGPT/Codex, Gemini, local model, or another API or MCP server.
 2. **Detect what's available:** is the CLI installed and signed in, is an API key set, is a local model server running. Detection reads status only. It never sends a task and never spends credits.
 3. **Ask only what detection can't answer:** "What plan do you have for this agent? Free / Paid subscription / I'll use an API key / Not sure." For "Not sure", Quorum offers one tiny test request, with the user's approval, and picks the mode from the result.
 4. **Choose the mode:** a signed-in paid CLI → `cli-subscription`; an API key → `api-key`; Free → `cli-free` if the provider offers it, otherwise recommend `local-model`.
 5. **Confirm:** show the chosen mode, what it costs, and its limits. The user can switch it before saving.
+5a. **Name and logo (optional):** the user can name the agent and upload its logo. A rejected logo doesn't block registration. See the [agent logos README](agent-logos-README.md).
 6. **Save** the mode and the non-secret settings in `.local/connections.json`. Credentials stay in `.env.local`, or with the CLI's own sign-in.
 
 Runtime rules:
