@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { normalizeOutput } from './output.mjs'
 
-export const LIMITS = Object.freeze({ intervalMs: 5000, durationMs: 300000, calls: 60, sessionUsd: 0.5, totalUsd: 1, reserveUsd: 0.05, outputTokens: 1024, maxFrames: 12, windowMs: 30000, sampleMs: 500, bufferFrames: 60, bufferBytes: 6000000 })
+export const LIMITS = Object.freeze({ intervalMs: 5000, durationMs: 300000, calls: 60, sessionUsd: 0.5, totalUsd: process.env.QUORUM_CAMERA_PREVIEW === '1' ? 0.75 : 1, reserveUsd: 0.05, outputTokens: 1024, maxFrames: 12, windowMs: 30000, sampleMs: 500, bufferFrames: 60, bufferBytes: 6000000 })
 export class CameraError extends Error { constructor(code, status = 400) { super(code); this.code = code; this.status = status } }
 export function validateInput(input) {
   if (!input || typeof input.goal !== 'string' || !input.goal.trim() || input.goal.length > 1000 || typeof input.history !== 'string' || input.history.length > 2000) throw new CameraError('invalid_context')

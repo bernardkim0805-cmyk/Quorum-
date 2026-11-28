@@ -26,8 +26,8 @@ Open http://127.0.0.1:4317 on that same computer. Configure QUORUM_OPENAI_API_KE
 2. Explain the project, requirements and what help you want in the goal field. Describe details the camera cannot see.
 3. Check OpenAI transmission consent and the separate observation/temporary-buffer consent.
 4. Click Start observing my process. The window samples at a target of two frames per second; hardware load may lower the rate. At most once every five seconds, it selects up to twelve chronological frames and sends them with the goal and bounded previous observations. API latency adds to the update interval. There is no queue of analyses.
-5. Read Current action, Sequence and changes, Help now, and Uncertainty. Previous model-generated observations provide process memory across windows; the model is instructed to correct them when new evidence disagrees. Treat suggestions and possible mistakes as interpretations requiring user review.
-6. Stop observing / cancel clears the rolling window and aborts the current executor. The camera may remain active locally. Stop camera & clear also releases tracks, clears uploads, textual context and visible results. Hiding the tab, revoking either consent, changing the goal, an error, or reaching the five-minute limit also stops observation. Open palm cancels; thumbs-up grants no approval.
+5. Read concise timestamped captions and answers. Unchanged scenes stay quiet; working memory and metrics stay out of the main feed. Ask questions during observation or pause. Clear output clears only visible text. Previous model-generated memory is fallible and can be corrected; treat suggested mistakes as interpretations requiring review.
+6. Pause observation suspends analysis capture and automatic sends; existing evidence expires within its original 30-second window. Resume preserves the original session deadline and quotas. Stop session / cancel clears the rolling window and aborts the current executor. The camera may remain active locally. Stop camera & clear also releases tracks, clears uploads, textual context and visible results. Hiding the tab, revoking either consent, changing the goal, an error, or reaching the five-minute limit also stops observation. Open palm cancels; thumbs-up grants no approval.
 
 One-shot Analyze now uses one current frame or one uploaded image, and is disabled while observation is running. Uploading an image stops observation, but upload alone makes no AI request.
 
@@ -51,6 +51,30 @@ Learning mode remains blocked before executor dispatch. No identity, emotion, at
 
 ## Host integration and tests
 
-connectCameraEvents forwards gesture metadata, cancel controls and VisualResult events. VisualResult now includes scope (single or observation), timestamped evidence, executorId and evidenceWindowMs. The host decides how results reach its UI and VoiceOS. The camera does not independently make VoiceOS speak.
+connectCameraEvents forwards gesture metadata, cancel controls, state, artifact requests and VisualResult events. VisualResult now includes scope (single or observation), timestamped evidence, executorId and evidenceWindowMs. The host decides how results reach its UI and VoiceOS. The camera does not independently make VoiceOS speak.
 
 Run npm run check, npm test and npm run test:camera. Unit tests cover the multi-frame cap, ordered evidence, consent scope, bounded window, call cadence, no overlap, memory clearing, no retry, timeout/end-of-session, stale-result suppression, cost reservations, Learning and gestures. Browser smoke tests use a synthetic webcam; physical gestures and complex-project reasoning need user acceptance testing on the actual laptop.
+
+## Integrated Camera mode (Quorum frontend)
+
+Camera mode is available from the Quorum app button. It is a separate session view: live video and camera controls, concise captions, and a workspace request side panel. It reuses the same camera service through a same-origin, allowlisted loopback bridge, rather than duplicating perception or exposing a provider key. Parent/iframe messages check both source window and origin. Only captions and explicit artifact briefs cross that presentation boundary; raw frames and internal model memory do not.
+
+For a full browser preview with the real desktop backend (not sample orchestration), install dependencies once:
+
+```sh
+npm ci
+npm --prefix engine ci
+npm --prefix engine run build
+npm --prefix src/features/ui/web ci
+npm run camera:assets
+npm run camera:preview
+```
+
+Stop other camera servers before this command. Open http://127.0.0.1:4320 and choose **Camera mode**. This local development harness uses the existing server-side key in ignored `.env.local` to create a private registered preview connection under `.local/camera-preview/`. No key entry in the frontend is necessary. The camera child service uses port 4319. Nothing captures or invokes AI until the user acts and consents.
+
+The development harness explicitly enables loopback-only development access to the existing desktop backend. Production/packaged cookie authentication is unchanged. It must never bind to a public interface or be deployed. The published Mac beta does not include this branch; its Electron permissions currently disable camera, so test this browser preview rather than assuming the published installer supports Camera mode.
+
+During the combined preview the cumulative allowance is divided into **$0.75 camera + $0.25 workspace**. Camera also retains its $0.50/session, five-minute and 60-call limits. Workspace calls allow only the configured Terra model, bound text input and output, reserve $0.10 per paid attempt and settle reported tokens using the versioned $1/$5 per-million estimate. Failures retain reservations; no ledger reset on UI clear. The two private ledgers persist across restarts. Standalone `npm run camera` retains its original $1 camera-only allowance. Never run multiple servers/processes against those ledgers or alternate harnesses to evade the allowance.
+
+Ask an explicit long-document question to produce a draft brief in the side panel. Review it, add complete sources and click **Prepare workspace plan**. Planning may use API tokens. The camera view closes, releasing capture; the ordinary Quorum approval UI shows the plan. Approve to execute, then view/save the real Markdown result. No camera update auto-launches a workspace task. Existing course rules and user review still apply. See [UI_HANDOFF.md](UI_HANDOFF.md) for the exact controls, contracts and testing sequence.
+

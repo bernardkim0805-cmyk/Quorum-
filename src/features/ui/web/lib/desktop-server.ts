@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import OpenAI from 'openai'
 import { GoogleGenAI } from '@google/genai'
 import Anthropic from '@anthropic-ai/sdk'
+import { withCameraPreviewBudget } from './camera-preview-budget'
 import { prepareTask, executeTask, toOrchestrationPlan, WEIGHT_PRESETS, createDispatchAdapter } from '../../../../../engine/dist/index.js'
 import type { PreparedTask, ConnectedAgent, EngineEvent } from '../../../../../engine/dist/index.js'
 
@@ -58,6 +59,7 @@ function dispatchFor(records: Connection[]) {
   return async (message: { agentId: string; system: string; user: string; signal: AbortSignal }) => {
     const c = records.find((r) => r.agentId === message.agentId)
     if (!c) throw new Error('Connection unavailable')
+    if (process.env.NODE_ENV === 'development' && process.env.QUORUM_CAMERA_PREVIEW === '1' && (c.mode !== 'api-key' || c.provider !== 'codex' || c.model !== 'gpt-6.1-terra')) throw new Error('Camera preview supports only its budgeted OpenAI model.')
     if (c.mode === 'local-model') {
       const response = await fetch('http://127.0.0.1:11434/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: c.model, stream: false, options: { num_predict: 4096 }, messages: [{ role: 'system', content: message.system }, { role: 'user', content: message.user }] }), signal: AbortSignal.any([message.signal, AbortSignal.timeout(120000)]), redirect: 'error' })
       if (!response.ok) throw new Error('Local model request failed')
@@ -72,8 +74,11 @@ function dispatchFor(records: Connection[]) {
       const result = await new GoogleGenAI({ apiKey: c.apiKey }).models.generateContent({ model: c.model, contents: message.user, config: { systemInstruction: message.system, abortSignal: message.signal, maxOutputTokens: 4096 } })
       return { artifact: result.text ?? '', summary: 'Gemini response', usage: { inputTokens: result.usageMetadata?.promptTokenCount ?? null, outputTokens: result.usageMetadata?.candidatesTokenCount === undefined ? null : result.usageMetadata.candidatesTokenCount + (result.usageMetadata.thoughtsTokenCount ?? 0) } }
     }
-    const result = await new OpenAI({ apiKey: c.apiKey, maxRetries: 0 }).chat.completions.create({ model: c.model, max_completion_tokens: 4096, messages: [{ role: 'system', content: message.system }, { role: 'user', content: message.user }] }, { signal: message.signal })
-    return { artifact: result.choices[0]?.message?.content ?? '', summary: 'OpenAI response', usage: { inputTokens: result.usage?.prompt_tokens ?? null, outputTokens: result.usage?.completion_tokens ?? null } }
+    const dispatch = async () => {
+      const result = await new OpenAI({ apiKey: c.apiKey, maxRetries: 0 }).chat.completions.create({ model: c.model, max_completion_tokens: 4096, messages: [{ role: 'system', content: message.system }, { role: 'user', content: message.user }] }, { signal: message.signal })
+      return { artifact: result.choices[0]?.message?.content ?? '', summary: 'OpenAI response', usage: { inputTokens: result.usage?.prompt_tokens ?? null, outputTokens: result.usage?.completion_tokens ?? null } }
+    }
+    return process.env.NODE_ENV === 'development' && process.env.QUORUM_CAMERA_PREVIEW === '1' ? withCameraPreviewBudget(dataDirectory(),c.model,message.system,message.user,dispatch) : dispatch()
   }
 }
 

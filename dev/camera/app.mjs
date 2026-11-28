@@ -1,16 +1,21 @@
-import { createBrowserCamera } from '/browser.mjs'
-import { createGestureGate } from '/gestures.mjs'
-import { createObservationLoop } from '/observation.mjs'
-import { createOutputGate } from '/output.mjs'
+import { createBrowserCamera } from './browser.mjs'
+import { createGestureGate } from './gestures.mjs'
+import { createObservationLoop } from './observation.mjs'
+import { createOutputGate, toVoiceOSResult } from './output.mjs'
 const $ = id => document.getElementById(id)
-const config = await fetch('/config').then(r => r.json())
+const asset = path => new URL(path, document.baseURI).href
+const config = await fetch(asset('config')).then(r => r.json())
+$('allowance').textContent = '5 minutes · 60 calls · $0.50/session · $' + config.limits.totalUsd + ' cumulative camera allowance.'
 const camera = createBrowserCamera($('preview')), outputGate = createOutputGate()
 let enabled = false, session = null, busy = false, starting = false, asking = false, generation = 0, history = '', uploaded = null, pendingQuestion = null, recognizer = null, lastVideoTime = -1, gesturesReady = false, cancellation = Promise.resolve(), lastState = ''
 const artifactEvents = new Set()
 function status(text) { $('status').textContent = text }
-function event(name, detail) { window.dispatchEvent(new CustomEvent(name, { detail })) }
+function event(name, detail) {
+  window.dispatchEvent(new CustomEvent(name, { detail }))
+  if (window.parent && window.parent !== window && ['quorum:camera-state','quorum:artifact-request','quorum:caption','quorum:output-cleared'].includes(name)) window.parent.postMessage({type:'quorum-camera',name,detail},window.location.origin)
+}
 async function post(path, data) {
-  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Quorum-Token': config.csrf }, body: JSON.stringify(data) })
+  const res = await fetch(asset(path.slice(1)), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Quorum-Token': config.csrf }, body: JSON.stringify(data) })
   const body = await res.json(); if (!res.ok) throw Error(body.error || 'request_failed'); return body
 }
 function cancelSpeech() { window.speechSynthesis?.cancel() }
@@ -45,10 +50,12 @@ async function cancelBackend(reason = 'stopped') {
   if (old) await post('/stop', { id: old }).catch(() => {})
 }
 function stopAll(reason = 'stopped') { if (observation.stop(reason)) return cancellation; return cancelBackend(reason) }
-function clearOutput() { outputGate.clear(); $('feed').textContent = 'Output cleared. New useful updates will appear here.'; cancelSpeech() }
+function clearOutput() { outputGate.clear(); $('feed').textContent = 'Output cleared. New useful updates will appear here.'; $('captionOverlay').textContent = ''; $('captionOverlay').hidden = true; cancelSpeech(); event('quorum:output-cleared',null) }
 async function stopCamera() {
   camera.stop(); enabled = false; uploaded = null; $('still').removeAttribute('src'); $('still').hidden = true; $('upload').value = ''; outputGate.reset()
   $('feed').textContent = 'Camera off. Visual context cleared.'; $('metrics').textContent = ''; $('usageSummary').textContent = ''
+  event('quorum:output-cleared',null)
+  $('captionOverlay').textContent = ''; $('captionOverlay').hidden = true
   await stopAll('camera_off'); $('gesture').textContent = 'Local gestures inactive'; syncButtons()
 }
 async function ensureSession(scope) {
@@ -76,6 +83,9 @@ function displayResult(result) {
     event('quorum:artifact-request', result.artifactRequest)
   }
   if (!outputGate.accept(result, result.displayEpoch)) { if (observation.state().running) status('Observing · no new relevant changes.'); return }
+  event('quorum:caption',toVoiceOSResult(result))
+  $('captionOverlay').textContent = result.presentation?.spokenSummary || result.presentation?.text || result.observations
+  $('captionOverlay').hidden = false
   const p = result.presentation, text = p?.text || result.observations
   const article = document.createElement('article')
   article.textContent = new Date(result.occurredAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}) + '\n' + text + (p?.uncertainty ? '\n' + p.uncertainty : '')
@@ -186,8 +196,8 @@ const emitGesture = createGestureGate(g => {
 })
 async function setupGestures() {
   try {
-    const { FilesetResolver, GestureRecognizer } = await import('/vendor/vision_bundle.mjs'), vision = await FilesetResolver.forVisionTasks('/vendor/wasm')
-    recognizer = await GestureRecognizer.createFromOptions(vision, {baseOptions:{modelAssetPath:'/vendor/gesture_recognizer.task',delegate:'CPU'},runningMode:'VIDEO',numHands:2})
+    const { FilesetResolver, GestureRecognizer } = await import('./vendor/vision_bundle.mjs'), vision = await FilesetResolver.forVisionTasks(asset('vendor/wasm'))
+    recognizer = await GestureRecognizer.createFromOptions(vision, {baseOptions:{modelAssetPath:asset('vendor/gesture_recognizer.task'),delegate:'CPU'},runningMode:'VIDEO',numHands:2})
     gesturesReady = true; $('gesture').textContent = 'Local gestures ready: thumbs-up / open palm'
   } catch { $('gesture').textContent = 'Gestures unavailable. Run npm run camera:assets, then reload. Stop controls remain available.' }
 }
@@ -203,3 +213,4 @@ setInterval(() => {
 setInterval(() => { if (observation.state().paused) syncButtons() },1000)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)void stopCamera()})
 window.addEventListener('pagehide',()=>{void stopCamera()})
+

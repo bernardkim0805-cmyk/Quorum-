@@ -147,7 +147,8 @@ test('browser timers and upload send no frames before observation is authorized;
     if (!elements.has(id)) elements.set(id, {value:id === 'goal' ? 'Check project' : '',checked:id !== 'observeConsent',files:[{size:10}],hidden:false,srcObject:null,children:[],prepend(node){this.children.unshift(node)},append(...nodes){this.children.push(...nodes)},querySelector:()=>({disabled:false}),removeAttribute(){},getContext:()=>({drawImage(){}}),toDataURL:()=>input().frames[0].data})
     return elements.get(id)
   }
-  const context = vm.createContext({console,performance,createOutputGate,CustomEvent:class{},window:{dispatchEvent(){},addEventListener(){}},document:{getElementById:element,addEventListener(){},createElement:()=>element('canvas')},createObservationLoop:options=>createObservationLoop({...options,schedule:fn=>timers.push(fn),cancelSchedule(){}}),createImageBitmap:async()=>({width:64,height:64,close(){}}),setInterval:fn=>timers.push(fn),createGestureGate:()=>()=>{},createBrowserCamera:()=>({async start(){element('preview').srcObject={}},stop(){element('preview').srcObject=null},async capture(){return {timestamp:new Date().toISOString(),previewUrl:input().frames[0].data}}}),fetch:async(path,options)=>{
+  const context = vm.createContext({console,performance,URL,createOutputGate,toVoiceOSResult,CustomEvent:class{},window:{dispatchEvent(){},addEventListener(){}},document:{baseURI:"http://camera.test/",getElementById:element,addEventListener(){},createElement:()=>element('canvas')},createObservationLoop:options=>createObservationLoop({...options,schedule:fn=>timers.push(fn),cancelSchedule(){}}),createImageBitmap:async()=>({width:64,height:64,close(){}}),setInterval:fn=>timers.push(fn),createGestureGate:()=>()=>{},createBrowserCamera:()=>({async start(){element('preview').srcObject={}},stop(){element('preview').srcObject=null},async capture(){return {timestamp:new Date().toISOString(),previewUrl:input().frames[0].data}}}),fetch:async(path,options)=>{
+    path=new URL(path).pathname
     if(path === '/config') return {json:async()=>({configured:true,csrf:'test',limits:LIMITS})}
     const data=JSON.parse(options.body);requests.push({path,data})
     return {ok:true,json:async()=>path === '/session'?{id:'test-session'}:path === '/analyze'?{occurredAt:new Date().toISOString(),observations:'Visible object',uncertainty:'Uncertain',metrics:{calls:1,sessionUsd:0,totalUsd:0,costUsd:null,costProvenance:'local',latencyMs:1,framesSent:1,evidenceWindowMs:0}}:{stopped:true}}
@@ -279,3 +280,4 @@ test('document handoff needs an explicit question and VoiceOS projection omits f
   const projected=toVoiceOSResult(result);assert.equal(projected.destination,'quorum_workspace');assert.equal(projected.requestId,q.questionId)
   assert.ok(!JSON.stringify(projected).includes('private working memory'));assert.equal(projected.frames,undefined)
 })
+

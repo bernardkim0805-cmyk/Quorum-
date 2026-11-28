@@ -22,6 +22,7 @@ import { applyDetection, scanThisComputer, type DetectionSummary } from '@/lib/d
 import SettingsDialog from './SettingsDialog'
 import { useSettings } from '@/lib/settings'
 import { IS_DESKTOP, startDesktopRun, loadDesktopConnections, connectDesktop } from '@/lib/desktop-client'
+const VideoMode = dynamic(() => import('./VideoMode'), { ssr: false })
 
 // WebGL only runs in the browser.
 const Galaxy = dynamic(() => import('./Galaxy'), {
@@ -121,6 +122,8 @@ export default function QuorumApp() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [outputs, setOutputs] = useState<Record<string, string>>({})
   const [showResult, setShowResult] = useState(false)
+  const [videoOpen, setVideoOpen] = useState(false)
+  const closeVideo = useCallback(() => setVideoOpen(false), [])
   const [notice, setNotice] = useState<string | null>(null)
 
   const update = useCallback((id: string, patch: Partial<Project>) => {
@@ -191,6 +194,9 @@ export default function QuorumApp() {
   }, [integration, view])
 
   const submit = useCallback((input: UIRequestInput) => integration.submitInput(input), [integration])
+  const prepareCameraWork = useCallback(async (text: string) => {
+    await integration.submitInput({ text, preference: settings.defaultPreference, maxParallelAgents: settings.defaultMaxAgents })
+  }, [integration, settings.defaultPreference, settings.defaultMaxAgents])
   // The host checks the answer (the agent never sees it). One attempt per locked item; a pass unlocks it.
   const answerQuiz = useCallback(
     (itemId: string, optionId: string) => {
@@ -429,6 +435,8 @@ export default function QuorumApp() {
   return (
     <MotionConfig reducedMotion={settings.reduceMotion ? 'always' : 'user'}>
       <main>
+        <button type="button" onClick={() => setVideoOpen(true)} className="liquid-glass fixed right-5 top-[128px] z-30 rounded-full px-4 py-3 text-sm font-medium text-ink">Camera mode</button>
+        {videoOpen && <VideoMode onClose={closeVideo} onPrepare={prepareCameraWork} canPrepare={IS_DESKTOP} />}
         {IS_DESKTOP && <div className="fixed top-3 left-1/2 z-20 -translate-x-1/2 rounded-full border border-line bg-surface/90 px-4 py-2 text-xs text-dim">Desktop beta · Real API / local-model runs · VoiceOS & learning mode pending {activeId !== 'desktop-workspace' && !complete && active.approval !== 'cancelled' && <button className="ml-2 text-error" onClick={cancelPlan}>Stop run</button>} {outputs[activeId] && <button className="ml-2 text-acc" onClick={() => setShowResult(true)}>View result</button>}</div>}
         {IS_DESKTOP && showResult && outputs[activeId] && <aside role="dialog" aria-label="Your result" className="fixed inset-8 z-50 flex flex-col rounded-2xl border border-line bg-surface p-6 shadow-card"><header className="flex justify-between"><h2 className="text-xl font-semibold">Your result</h2><button onClick={() => setShowResult(false)}>Close</button></header><pre className="my-5 flex-1 overflow-auto whitespace-pre-wrap text-sm">{outputs[activeId]}</pre><button className="rounded-xl bg-acc p-3 text-surface" onClick={() => { const url = URL.createObjectURL(new Blob([outputs[activeId]], { type: 'text/markdown' })); const a = document.createElement('a'); a.href = url; a.download = 'quorum-result.md'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) }}>Save Markdown</button></aside>}
 
@@ -594,3 +602,4 @@ export default function QuorumApp() {
     </MotionConfig>
   )
 }
+
