@@ -4,6 +4,8 @@ The Apple Silicon Mac build packages the existing UI and a private local Node se
 
 ## Install and use
 
+[Download the DMG or ZIP and checksums](https://github.com/bernardkim0805-cmyk/Quorum-/releases/tag/desktop-v0.1.0-beta). This build supports Apple Silicon Macs.
+
 1. Open `Quorum-0.1.0-arm64.dmg` and drag Quorum into Applications.
 2. Open Quorum and choose **Connect an AI**.
 3. For API access, enter your own key and the provider's exact model ID, then acknowledge usage. For local access, choose a model already installed in Ollama. Connecting never downloads a model or sends an inference test.
