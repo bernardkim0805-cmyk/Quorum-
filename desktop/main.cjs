@@ -34,7 +34,7 @@ async function start() {
   const entry = path.join(resources, 'src/features/ui/web/server.js')
   service = utilityProcess.fork(entry, [], {
     cwd: directory,
-    env: { ...process.env, NODE_ENV: 'production', HOSTNAME: '127.0.0.1', PORT: String(port), NEXT_TELEMETRY_DISABLED: '1', QUORUM_DESKTOP_TOKEN: token, QUORUM_DESKTOP_DATA_DIR: directory },
+    env: { ...process.env, NODE_ENV: 'production', HOSTNAME: '127.0.0.1', PORT: String(port), NEXT_TELEMETRY_DISABLED: '1', QUORUM_DESKTOP_TOKEN: token, QUORUM_DESKTOP_ORIGIN: origin, QUORUM_DESKTOP_DATA_DIR: directory },
     stdio: 'pipe', serviceName: 'Quorum local workspace',
   })
   let log = ''

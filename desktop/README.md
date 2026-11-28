@@ -4,9 +4,9 @@ The Apple Silicon Mac build packages the existing UI and a private local Node se
 
 ## Install and use
 
-[Download the DMG or ZIP and checksums](https://github.com/bernardkim0805-cmyk/Quorum-/releases/tag/desktop-v0.1.0-beta). This build supports Apple Silicon Macs.
+[Download the DMG or ZIP and checksums](https://github.com/bernardkim0805-cmyk/Quorum-/releases/tag/desktop-v0.1.1-beta). This build supports Apple Silicon Macs.
 
-1. Open `Quorum-0.1.0-arm64.dmg` and drag Quorum into Applications.
+1. Open `Quorum-0.1.1-arm64.dmg` and drag Quorum into Applications.
 2. Open Quorum and choose **Connect an AI**.
 3. For API access, enter your own key and the provider's exact model ID, then acknowledge usage. For local access, choose a model already installed in Ollama. Connecting never downloads a model or sends an inference test.
 4. Launch a typed request. Planning can consume tokens. Review the resulting plan and approve execution.
@@ -15,6 +15,8 @@ The Apple Silicon Mac build packages the existing UI and a private local Node se
 This build is unsigned and not Apple-notarized. macOS may require explicit approval to open it. The ZIP contains the same `.app` as the DMG.
 
 ## What works
+
+Version 0.1.1 fixes native connection requests being rejected when the production server normalizes its internal URL. The launch origin remains explicit and authenticated.
 
 - Real OpenAI, Anthropic, Gemini, and local Ollama text execution through user-owned connections.
 - Sharvesh's unchanged selection formula, quality bars, dependency waves, retries, and checks; approved runs use isolated connection snapshots.
@@ -41,7 +43,7 @@ npm run desktop:setup
 npm run desktop:package
 ```
 
-Output: `release/Quorum-0.1.0-arm64.dmg`, `release/Quorum-0.1.0-arm64.zip`, and `release/mac-arm64/Quorum.app`.
+Output: `release/Quorum-0.1.1-arm64.dmg`, `release/Quorum-0.1.1-arm64.zip`, and `release/mac-arm64/Quorum.app`.
 
 `desktop:build` emits the engine's JavaScript, builds Next.js in standalone mode, copies its traced runtime/public assets, generates the icon from the tracked SVG, and rejects private state during staging. `electron-builder` packages only the native entry point and that staged runtime. `.env`, `.local`, API configuration, datasets, Python environments, source checkouts, and personal application data are not installer inputs.
 

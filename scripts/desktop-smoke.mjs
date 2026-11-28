@@ -23,6 +23,12 @@ try {
   await page.screenshot({ path: 'desktop/.stage/packaged-smoke.png' })
   const unauthorized = await fetch(page.url() + 'api/desktop')
   if (unauthorized.status !== 403) throw new Error('Desktop API accepted an unauthenticated request')
+  const authenticated = await page.evaluate(async () => {
+    const read = await fetch('/api/desktop', { cache: 'no-store' })
+    const write = await fetch('/api/desktop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'smoke-unsupported' }) })
+    return { read: read.status, write: write.status }
+  })
+  if (authenticated.read !== 200 || authenticated.write !== 400) throw new Error('Desktop session failed same-origin GET/POST: ' + JSON.stringify(authenticated))
   console.log(JSON.stringify({ packaged: !!executablePath, title: await page.title(), rendererErrors: errors.length, canvas: true, connectPanel: true, authenticatedApi: true }))
 } finally {
   await application.close()
