@@ -12,6 +12,7 @@ import {
   type ConnectOption,
 } from '@/lib/bernard'
 import { colourFor } from '@/lib/galaxy'
+import type { DetectionSummary } from '@/lib/detect'
 
 const MODE_LABEL: Record<AccessMode, string> = {
   'cli-subscription': 'My subscription',
@@ -48,6 +49,9 @@ export default function ConnectPanel({
   onClose,
   onConnect,
   version,
+  detection,
+  scanning,
+  onScan,
 }: {
   open: boolean
   /** Pre-select a provider, e.g. when fixing an agent that can't connect. */
@@ -56,6 +60,10 @@ export default function ConnectPanel({
   onConnect: (option: ConnectOption, mode: AccessMode, localModel?: string) => string
   /** Bumped whenever the registry changes, so the connected list re-reads it. */
   version: number
+  /** What the last scan of this computer found (null when using the sample agents). */
+  detection: DetectionSummary | null
+  scanning: boolean
+  onScan?: () => void
 }) {
   const reduce = useReducedMotion()
   const [choice, setChoice] = useState<ConnectOption | null>(null)
@@ -137,6 +145,36 @@ export default function ConnectPanel({
             </button>
           </div>
           <p className="mt-1 text-sm text-dim">Agents run on the AIs you connect. You can connect as many as you like.</p>
+
+          {onScan && (
+            <div className="mt-4 rounded-2xl border border-line bg-ground/60 p-3.5 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-ink">On this computer</span>
+                <button
+                  type="button"
+                  onClick={onScan}
+                  disabled={scanning}
+                  className="min-h-8 cursor-pointer rounded-lg px-2 text-[13px] font-medium text-acc transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-acc disabled:cursor-wait disabled:opacity-60"
+                >
+                  {scanning ? 'Scanning…' : 'Scan again'}
+                </button>
+              </div>
+              {detection ? (
+                <>
+                  <p className="mt-1.5 text-ink">
+                    <span className="text-done-ink">Found: </span>
+                    {detection.found.length ? detection.found.join(', ') : 'nothing yet'}
+                  </p>
+                  {detection.missing.length > 0 && (
+                    <p className="mt-1 text-dim">Not found: {detection.missing.join(', ')}</p>
+                  )}
+                  <p className="mt-1.5 text-[12px] text-dim">Read-only check: looks for installed apps and a local Ollama. It doesn’t run anything.</p>
+                </>
+              ) : (
+                <p className="mt-1.5 text-dim">{scanning ? 'Checking which AIs are installed…' : 'Not scanned yet.'}</p>
+              )}
+            </div>
+          )}
 
           <form onSubmit={submit} className="mt-4">
             <fieldset>
@@ -255,7 +293,10 @@ export default function ConnectPanel({
                     <i className="size-2.5 shrink-0 rounded-full" style={{ background: colourFor(a.agentId)[1] }} aria-hidden="true" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-ink">{displayName(a)}</span>
-                      <span className="block truncate text-[12px] text-dim">{ACCESS_LONG[a.mode]}</span>
+                      <span className="block truncate text-[12px] text-dim">
+                        {ACCESS_LONG[a.mode]}
+                        {!a.planConfirmed && a.mode.startsWith('cli') ? ' · plan not confirmed' : ''}
+                      </span>
                     </span>
                     {problem ? (
                       <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-error-wash px-2 py-0.5 text-[11px] font-semibold text-error">

@@ -205,6 +205,15 @@ export default function SettingsDialog({
                 </div>
               </Section>
 
+              <Section title="AIs">
+                <Toggle
+                  label="Find AIs on this computer"
+                  help="Checks which AI apps are installed and whether Ollama is running. Turn off to use the sample agents."
+                  checked={settings.detectAgents}
+                  onChange={(detectAgents) => onChange({ detectAgents })}
+                />
+              </Section>
+
               <Section title="Notifications">
                 <Toggle
                   label="Tell me when a project finishes"

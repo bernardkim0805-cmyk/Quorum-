@@ -179,6 +179,21 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
  * The real flow hands the key to bernard/claude's registration, which keeps it in .env.local;
  * this demo never stores the key, it only records the non-secret settings.
  */
+/** API-key agents that got a key in this session (the key itself is never kept). */
+export const KEYS_ADDED = new Set<string>()
+
+// The sample registry, so turning detection off can put the demo back the way it started.
+const SAMPLE_REGISTERED = REGISTERED.map((a) => ({ ...a }))
+const SAMPLE_PROBLEMS = new Map(CONNECTION_PROBLEMS)
+
+export function restoreSampleAgents() {
+  REGISTERED.splice(0, REGISTERED.length, ...SAMPLE_REGISTERED.map((a) => ({ ...a })))
+  for (const k of Object.keys(REGISTRATIONS)) delete REGISTRATIONS[k]
+  for (const a of REGISTERED) REGISTRATIONS[a.agentId] = a
+  CONNECTION_PROBLEMS.clear()
+  for (const [k, v] of SAMPLE_PROBLEMS) CONNECTION_PROBLEMS.set(k, v)
+}
+
 export function connectAgent(option: ConnectOption, mode: AccessMode, localModel?: string): RegisteredAgent {
   const model = option.provider === 'local-model' ? localModel?.trim() || 'llama3.2' : option.model
   const existing = REGISTERED.find((a) =>
@@ -198,6 +213,7 @@ export function connectAgent(option: ConnectOption, mode: AccessMode, localModel
   else REGISTERED.push(record)
   REGISTRATIONS[agentId] = record
   CONNECTION_PROBLEMS.delete(agentId)
+  if (mode === 'api-key') KEYS_ADDED.add(agentId)
   return record
 }
 

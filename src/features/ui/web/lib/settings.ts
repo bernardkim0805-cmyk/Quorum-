@@ -22,6 +22,8 @@ export interface Settings {
   notifyWhenDone: boolean
   /** Headmaster for new projects (agent id, or 'voiceos'). */
   defaultHeadmaster: string
+  /** Check which AIs are really on this computer, instead of the sample agents. */
+  detectAgents: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -31,6 +33,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultMaxAgents: 4,
   notifyWhenDone: true,
   defaultHeadmaster: 'voiceos',
+  detectAgents: true,
 }
 
 const KEY = 'quorum.settings.v1'

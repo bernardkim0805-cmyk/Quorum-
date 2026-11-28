@@ -10,7 +10,7 @@ import { createUIIntegration } from '../../integration'
 import { agentDirectory, PLANNING_TOKENS_ESTIMATE, SAMPLE_FILES, SAMPLE_PROJECTS, startMockOrchestrator, startProjectRun, type MockRun, type ProjectFile } from '@/lib/mock'
 import { PROJECT_ID, buildAgentBodies, colourFor, isSettled, progressOf, titleFor } from '@/lib/galaxy'
 import { NO_GUARDRAILS, checkQuiz, type Guardrails } from '@/lib/justin'
-import { CONNECTION_PROBLEMS, CONNECT_OPTIONS, REGISTRATIONS, connectAgent, displayName, presetFor, requiresConsent, type AccessMode, type ConnectOption, type StepMeta } from '@/lib/bernard'
+import { CONNECTION_PROBLEMS, CONNECT_OPTIONS, restoreSampleAgents, REGISTRATIONS, connectAgent, displayName, presetFor, requiresConsent, type AccessMode, type ConnectOption, type StepMeta } from '@/lib/bernard'
 import DetailPanel, { type Detail } from './DetailPanel'
 import RequestBar from './RequestBar'
 import Sidebar, { type ProjectSummary } from './Sidebar'
@@ -18,6 +18,7 @@ import ConnectPanel from './ConnectPanel'
 import PlanApproval, { type ApprovedOutput } from './PlanApproval'
 import WorkDivision from './WorkDivision'
 import { VOICEOS_ID, headmasterFor } from '@/lib/headmaster'
+import { applyDetection, scanThisComputer, type DetectionSummary } from '@/lib/detect'
 import SettingsDialog from './SettingsDialog'
 import { useSettings } from '@/lib/settings'
 
@@ -243,6 +244,29 @@ export default function QuorumApp() {
   useEffect(() => {
     defaultHeadmaster.current = settings.defaultHeadmaster
   }, [settings.defaultHeadmaster])
+
+  // Find the AIs really on this computer (or put the sample agents back when that's switched off).
+  const [detection, setDetection] = useState<DetectionSummary | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const scan = useCallback(async () => {
+    setScanning(true)
+    try {
+      setDetection(applyDetection(await scanThisComputer()))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t check this computer for AIs.')
+    } finally {
+      setScanning(false)
+      setRegistryVersion((v) => v + 1)
+    }
+  }, [])
+  useEffect(() => {
+    if (settings.detectAgents) void scan()
+    else {
+      restoreSampleAgents()
+      setDetection(null)
+      setRegistryVersion((v) => v + 1)
+    }
+  }, [settings.detectAgents, scan])
 
   const changeHeadmaster = useCallback((id: string) => update(activeId, { headmaster: id }), [activeId, update])
 
@@ -535,7 +559,16 @@ export default function QuorumApp() {
           />
         )}
 
-        <ConnectPanel open={connectOpen} initialKey={connectKey} onClose={() => setConnectOpen(false)} onConnect={connect} version={registryVersion} />
+        <ConnectPanel
+          open={connectOpen}
+          initialKey={connectKey}
+          onClose={() => setConnectOpen(false)}
+          onConnect={connect}
+          version={registryVersion}
+          detection={detection}
+          scanning={scanning}
+          onScan={settings.detectAgents ? scan : undefined}
+        />
 
         <DetailPanel detail={detail} onBack={() => setFocusedId(null)} isSample={isSample} guard={guard} hostStatus={active.hostStatus} headmaster={hub} onChangeHeadmaster={changeHeadmaster} onAnswer={answerQuiz} routing={routing} connectionProblem={detail?.kind === 'agent' ? CONNECTION_PROBLEMS.get(detail.agent.id) : undefined} onReconnect={openConnect} />
       </main>
