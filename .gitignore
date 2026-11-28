@@ -3,6 +3,16 @@ dist/
 .DS_Store
 *.local
 *.zip
+
+# Credentials, private configuration, and local run data. Never commit these.
 .env
 .env.*
 !.env.example
+.local/
+*.local.*
+secrets/
+credentials/
+*.pem
+*.key
+data/
+artifacts/

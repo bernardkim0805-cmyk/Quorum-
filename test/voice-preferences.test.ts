@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createAssignmentPlanner } from '../src/features/algorithm/planner.ts'
 import { prepareHostWorkSession, prepareVoiceWorkSession } from '../src/features/environment/voice-session.ts'
-import { applyVoicePreferences, planVoiceRequest, readVoiceOSPreferences } from '../src/features/voice/preferences.ts'
-import type { UserRequest } from '../src/types.js'
+import { applyVoicePreferences, planHostRequest, planVoiceRequest, readVoiceOSPreferences } from '../src/features/voice/preferences.ts'
+import type { Preference, UserRequest } from '../src/types.js'
 
 const preferences = { preference: 'balanced', maxParallelAgents: 1, tokenBudget: 200 } as const
+const balancedTradeoff = { qualityPercent: 50, tokenEfficiencyPercent: 50 }
 const transcript = (text: string) => ({ text, isFinal: true, confidence: 1 })
 
 test('percentages in task text preserve preferences and the original task', async () => {
@@ -17,7 +18,7 @@ test('percentages in task text preserve preferences and the original task', asyn
   await planVoiceRequest(transcript(text), request, [], {
     async createPlan(input) {
       assert.equal(input.text, text)
-      assert.equal(input.preferences, preferences)
+      assert.deepEqual(input.preferences, { ...preferences, tradeoff: balancedTradeoff })
       return { requestId: input.id, rationale: '', workItems: [] }
     },
   })
@@ -102,7 +103,7 @@ test('voice without tool fields keeps defaults while typed text uses the same ho
         async createPlan(request) {
           assert.equal(request.text, text)
           assert.deepEqual(request.preferences.tradeoff,
-            source === 'text' ? { qualityPercent: 10, tokenEfficiencyPercent: 90 } : undefined)
+            source === 'text' ? { qualityPercent: 10, tokenEfficiencyPercent: 90 } : balancedTradeoff)
           return { requestId: request.id, rationale: 'Placeholder algorithm result', workItems: [] }
         },
       },
@@ -114,7 +115,40 @@ test('voice without tool fields keeps defaults while typed text uses the same ho
     if (result.status === 'planned') assert.deepEqual(await result.session.run(), [])
   }
   assert.deepEqual(readVoiceOSPreferences({ preference: 'low_tokens' }, preferences), {
-    status: 'updated', preferences: { ...preferences, preference: 'low_tokens', tradeoff: undefined },
+    status: 'updated', preferences: { ...preferences, preference: 'low_tokens', tradeoff: { qualityPercent: 0, tokenEfficiencyPercent: 100 } },
   })
   assert.equal(readVoiceOSPreferences({ quality_percent: 101 }, preferences).status, 'invalid')
+})
+
+test('all four preset names resolve to exact tradeoffs in VoiceOS, UI, typed text, and the fallback planner', async () => {
+  const cases: Array<[Preference, number, number]> = [
+    ['quality', 80, 20], ['balanced', 50, 50], ['efficiency', 25, 75], ['low_tokens', 0, 100],
+  ]
+  for (const [preference, qualityPercent, tokenEfficiencyPercent] of cases) {
+    const tradeoff = { qualityPercent, tokenEfficiencyPercent }
+    const base: UserRequest = { id: 'preset', text: 'Summarize notes', source: 'text', createdAt: '', preferences }
+    const requests = [
+      { ...base, source: 'voice' as const },
+      { ...base, preferences: { ...preferences, preference } },
+      { ...base, text: `Set the preference to ${preference}` },
+    ]
+    for (const request of requests) {
+      const result = await planHostRequest(request, [], {
+        async createPlan(input) {
+          assert.equal(input.preferences.preference, preference)
+          assert.deepEqual(input.preferences.tradeoff, tradeoff)
+          return { requestId: input.id, rationale: '', workItems: [] }
+        },
+      }, request.source === 'voice' ? { preference } : undefined)
+      assert.equal(result.status, 'planned')
+      if (result.status === 'planned') assert.deepEqual(result.plan.tradeoff, tradeoff)
+    }
+    const plan = await createAssignmentPlanner([], []).createPlan(requests[1], [])
+    assert.deepEqual(plan.tradeoff, tradeoff)
+  }
+  assert.equal(readVoiceOSPreferences({ preference: 'cheap' }, preferences).status, 'invalid')
+  assert.deepEqual(readVoiceOSPreferences({ quality_percent: 35, preference: 'quality' }, preferences), {
+    status: 'updated',
+    preferences: { ...preferences, preference: 'efficiency', tradeoff: { qualityPercent: 35, tokenEfficiencyPercent: 65 } },
+  })
 })

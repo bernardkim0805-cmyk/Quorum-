@@ -1,5 +1,6 @@
-import type { AgentContract, OrchestrationPreferences, WorkItem } from '../../types.js'
+import type { AgentContract, WorkItem } from '../../types.js'
 import type { OrchestrationAlgorithm } from './contracts.js'
+import { tradeoffForPreset } from './preference-presets.ts'
 
 export interface AssignmentStep {
   id: string
@@ -15,13 +16,6 @@ export interface AgentProfile {
   estimatedTokens: number
 }
 
-const presetQuality: Record<OrchestrationPreferences['preference'], number> = {
-  quality: 80,
-  balanced: 50,
-  efficiency: 25,
-  low_tokens: 0,
-}
-
 export function createAssignmentPlanner(
   steps: readonly AssignmentStep[],
   profiles: readonly AgentProfile[],
@@ -29,7 +23,8 @@ export function createAssignmentPlanner(
   return {
     async createPlan(request, agents) {
       const { preferences } = request
-      const quality = (preferences.tradeoff?.qualityPercent ?? presetQuality[preferences.preference]) / 100
+      const tradeoff = preferences.tradeoff ?? tradeoffForPreset(preferences.preference)
+      const quality = tradeoff.qualityPercent / 100
       const connected = new Map(agents.filter(agent => agent.status === 'connected').map(agent => [agent.id, agent]))
       const choices = steps.map(step => ({
         step,
@@ -64,6 +59,7 @@ export function createAssignmentPlanner(
         requestId: request.id,
         rationale: `Selected connected agents using ${Math.round(quality * 100)}% quality and the estimated token budget.`,
         workItems,
+        tradeoff,
       }
     },
   }

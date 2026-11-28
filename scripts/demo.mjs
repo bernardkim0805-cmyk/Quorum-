@@ -98,6 +98,10 @@ try {
   if (result.status !== 'planned') throw new Error(result.message ?? 'Waiting for a final transcript.')
   console.log('Demo instruction:', text)
   console.log(result.plan.rationale)
+  if (result.plan.tradeoff) {
+    const { qualityPercent, tokenEfficiencyPercent } = result.plan.tradeoff
+    console.log(`Weights: ${qualityPercent}% quality / ${tokenEfficiencyPercent}% efficiency`)
+  }
   for (const item of result.plan.workItems) console.log(`  ${item.title} → ${item.assignedAgentId}`)
   const { session } = result
   const first = await session.run()

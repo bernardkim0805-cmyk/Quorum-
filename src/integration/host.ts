@@ -34,6 +34,7 @@ interface ActiveRun {
 export function createQuorumHost(options: QuorumHostOptions): QuorumHost {
   const { planner, sessions, dispatch, view } = options
   const observers = options.observers ?? []
+  const newRunId = options.newRunId ?? (() => crypto.randomUUID())
   const active = new Map<string, ActiveRun>()
 
   function notify<K extends keyof HostObserver>(hook: K, ...args: Parameters<NonNullable<HostObserver[K]>>) {
@@ -59,37 +60,40 @@ export function createQuorumHost(options: QuorumHostOptions): QuorumHost {
     const state: ActiveRun = { controller: new AbortController() }
     const { signal } = state.controller
     active.set(requestId, state)
+    const runId = newRunId()
     try {
+      view?.renderRun?.({ requestId, runId })
+      notify('runStarted', { requestId, runId })
+
       let plan: OrchestrationPlan
-      let eligibleAgentIds: Set<string>
       try {
         const settings = readRequestPreferences(request, toolSettings)
         if (settings.status === 'invalid') throw new HostError(settings.message)
         request = { ...request, preferences: settings.preferences }
         view?.renderRequest(structuredClone(request))
         const agents = (await options.agents()).filter((agent) => agent.status === 'connected')
-        if (signal.aborted) return finish({ requestId, status: 'cancelled', results: [] })
+        if (signal.aborted) return finish({ requestId, runId, status: 'cancelled', results: [] })
         if (agents.length === 0) throw new HostError('No connected agents. Register an agent first.')
-        eligibleAgentIds = new Set(agents.map(agent => agent.id))
+        const eligibleAgentIds = new Set(agents.map(agent => agent.id))
         plan = structuredClone(await planner.createPlan(request, agents))
         if (plan.requestId !== requestId || plan.workItems.some(item => !eligibleAgentIds.has(item.assignedAgentId))) {
           throw new HostError('The plan does not match this request or its connected agents.')
         }
-        plan.tradeoff ??= settings.preferences.tradeoff
+        if (settings.preferences.tradeoff) plan.tradeoff = settings.preferences.tradeoff
       } catch (error) {
-        if (signal.aborted) return finish({ requestId, status: 'cancelled', results: [] })
+        if (signal.aborted) return finish({ requestId, runId, status: 'cancelled', results: [] })
         const message = error instanceof HostError ? error.message : 'Planning failed.'
         view?.renderError(new Error(message))
-        return finish({ requestId, status: 'failed', results: [], error: message })
+        return finish({ requestId, runId, status: 'failed', results: [], error: message })
       }
-      if (signal.aborted) return finish({ requestId, status: 'cancelled', plan, results: [] })
+      if (signal.aborted) return finish({ requestId, runId, status: 'cancelled', plan, results: [] })
       view?.renderPlan(structuredClone(plan))
-      if (options.approvePlan) {
-        const approve = options.approvePlan
+      const approve = options.approvePlan
+      if (approve) {
         const approved = await untilCancelled(signal, () => approve(structuredClone(plan), structuredClone(request), signal))
-        if (approved !== true || signal.aborted) return finish({ requestId, status: 'cancelled', plan, results: [] })
+        if (approved !== true) return finish({ requestId, runId, status: 'cancelled', plan, results: [] })
       }
-      if (signal.aborted) return finish({ requestId, status: 'cancelled', plan, results: [] })
+      if (signal.aborted) return finish({ requestId, runId, status: 'cancelled', plan, results: [] })
 
       let results: ItemResult[]
       try {
@@ -114,27 +118,30 @@ export function createQuorumHost(options: QuorumHostOptions): QuorumHost {
             prompted.add(locked.itemId)
             view?.renderItemStatus?.(requestId, locked.itemId, 'locked')
             const answer = await untilCancelled(signal, () => ask(requestId, structuredClone(locked), signal))
-            if (!signal.aborted && typeof answer === 'string' && !session.answerQuiz(locked.itemId, answer)) continue
-            if (signal.aborted || typeof answer === 'string') results = await session.run()
+            if (signal.aborted || (answer !== undefined && session.answerQuiz(locked.itemId, answer))) {
+              results = await session.run()
+            }
           }
         }
       } catch {
         const message = 'The work session stopped unexpectedly.'
         view?.renderError(new Error(message))
-        return finish({ requestId, status: 'failed', plan, results: [], error: message })
+        return finish({ requestId, runId, status: 'failed', plan, results: [], error: message })
       }
 
       for (const result of results) {
         view?.renderItemStatus?.(requestId, result.itemId, result.status)
-        notify('itemFinished', requestId, result)
+        notify('itemFinished', requestId, result, runId)
       }
       const finalPlan = withStatuses(plan, results)
       view?.renderPlan(finalPlan)
       view?.renderResults?.(requestId, results)
       const cancelled = signal.aborted || results.some((r) => r.status === 'cancelled')
-      return finish({ requestId, status: cancelled ? 'cancelled' : 'completed', plan: finalPlan, results })
+      return finish({ requestId, runId, status: cancelled ? 'cancelled' : 'completed', plan: finalPlan, results })
     } catch {
-      return finish({ requestId, status: signal.aborted ? 'cancelled' : 'failed', results: [], ...(signal.aborted ? {} : { error: 'The host could not complete the request.' }) })
+      return finish(signal.aborted
+        ? { requestId, runId, status: 'cancelled', results: [] }
+        : { requestId, runId, status: 'failed', results: [], error: 'The host could not complete the request.' })
     } finally {
       active.delete(requestId)
     }

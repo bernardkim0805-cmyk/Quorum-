@@ -18,7 +18,12 @@ const dispatch = mock
 const started = Date.now()
 const view = {
   renderRequest: (r) => console.log(`Request: ${r.text}`),
-  renderPlan: (p) => console.log(`Plan: ${p.workItems.map((i) => `${i.title} → ${i.assignedAgentId} [${i.status}]`).join('; ')}`),
+  renderPlan: (p) => {
+    console.log(`Plan: ${p.workItems.map((i) => `${i.title} → ${i.assignedAgentId} [${i.status}]`).join('; ')}`)
+    if (p.tradeoff) {
+      console.log(`Weights: ${p.tradeoff.qualityPercent}% quality / ${p.tradeoff.tokenEfficiencyPercent}% efficiency`)
+    }
+  },
   renderError: (e) => console.error(`Error: ${e.message}`),
   renderItemStatus: (_r, item, status) => console.log(`  ${item}: ${status}`),
   renderResults: (_r, results) => {

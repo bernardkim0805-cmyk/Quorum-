@@ -52,6 +52,7 @@ Use `createGuardedSessionFactory` from [`work-session.ts`](work-session.ts) as t
 - **Usage:** provider-reported token counts, or `null` when unknown. Never 0 as a stand-in.
 - **Shared context once:** the brief (approved instruction, approved selection, file index) is a byte-identical prefix in every agent message. The guarded session can send approved per-item excerpts.
 - **Observers can't break a run:** their exceptions are ignored.
+- **Run IDs:** the host allocates a `runId` before planning (`renderRun`, `runStarted`), so a repeated request gets a new run. It's passed to `itemFinished` and returned on `HostRun`. Attempt IDs come from the session for each actual try.
 
 ## Merging the feature branches into `main`
 

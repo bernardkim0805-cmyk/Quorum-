@@ -23,6 +23,7 @@ This repository holds the shared contracts, the integration host that connects t
 - [12. Data and event handoff](#12-data-and-event-handoff)
 - [13. Privacy](#13-privacy)
 - [14. Current implementation status](#14-current-implementation-status)
+- [15. Sharvesh's algorithm and integration handoff](#15-sharveshs-algorithm-and-integration-handoff)
 - [Development](#development)
 - [Contributing](#contributing)
 
@@ -132,7 +133,7 @@ The agreed engine objective computes monetary cost from token usage and each mod
 - Display the exact numeric mapping for presets such as "cheap" or "balanced".
 - A two-weight setting gives speed zero weight; expose speed separately if it's supported.
 
-**Separate constraints:** token budget, monetary budget, deadline, parallelism, and a user-selected minimum quality are separate from the weights. Any mandatory engine quality bars must be reconciled with how the preference behaviour is advertised.
+**Separate constraints:** token budget, monetary budget, deadline, parallelism, and a user-selected minimum quality are separate from the weights. Sharvesh's algorithm also applies its own quality eligibility bars before weighted selection. A high efficiency weight does not remove those bars. The UI must show that behavior and report when no candidate meets the bar; this README does not change the algorithm to make a weight setting promise a different result.
 
 **Record** the objective and the pricing/baseline version used for each run.
 
@@ -179,7 +180,7 @@ Before executing the proposed work, show:
 
 **Local-only bypass:** skipping approval for local-only runs may be an explicit project option. It must never bypass authorization for writes or other consequential actions.
 
-The host supports an injected plan approver. The development CLI executes immediately. A production host must supply the approval handler and continue to enforce action-specific authorization at dispatch.
+**Current development CLI:** `npm run quorum` executes immediately; the approval gate isn't implemented there yet.
 
 ## 5. Live camera, cursor, and files
 
@@ -386,14 +387,69 @@ Keep credentials, private connection settings, captures, files, run data, datase
 | Component | Status | Where |
 |---|---|---|
 | Shared contracts and integration host | On `main`, with stand-in components | `src/types.ts`, `src/features/*/contracts.ts`, [`src/integration/`](src/integration/README.md) |
-| CLI, single-step planner, guarded session, local-model dispatch | Available development path on this branch. Main provides the host and its stand-ins. | `npm run quorum` |
+| CLI, single-step planner, sequential session, local-model dispatch | Available development path | `main` (`npm run quorum`) |
 | Agent registration and directory (modes, names, logos) | Feature-branch implementation | `bernard/claude` |
-| Routing engine | Feature-branch implementation; connection and ML handoffs need validation | Sharvesh's engine |
-| Work sessions and learning policies | Guarded session factory for the integration host. Learning demo runs with a local quiz fixture. | `justin/student-guardrails` |
+| Routing engine | Feature-branch implementation; core algorithm preserved, product adapters and observations pending | [`engine/` on `bernard/claude`](https://github.com/bernardkim0805-cmyk/Quorum-/tree/bernard/claude/engine); see section 15 |
+| Work sessions and learning policies | Feature-branch implementation | `justin/student-guardrails` |
 | Web UI | Feature-branch implementation; the full inventory above remains planned | `feature/ui` |
 | Python efficiency learner | Offline/shadow implementation | `bernard/codex` |
 | Complete VoiceOS and camera experience | Planned integration | VoiceOS plans on `bernard/claude`; camera on the `Camera` branches |
 | Shared editor, external documents, export, durable history | Planned | — |
+
+## 15. Sharvesh's algorithm and integration handoff
+
+**Scope:** document and integrate Sharvesh's existing algorithm. Do not redesign its scoring, quality bars, planning policy, dependency execution, retry selection, cascade, or receipt comparison to close product-integration gaps. No engine implementation is changed by this README.
+
+This source review uses `main` at `bbfa02b` and `engine/` on `bernard/claude` at `98f567e` (2026-11-28). The engine is not currently present on `main`. Links below pin the reviewed source; later engine revisions require another compatibility check.
+
+### Existing algorithm to preserve
+
+| Stage | Sharvesh's current behavior |
+|---|---|
+| Step planning | Propose 1–6 steps with the types `summarize`, `research`, `write`, `code`, `plan`, and `check`; difficulty is 1–3. Validate IDs, types, dependencies, and cycles. Try the configured planner sequence, then a teaching-oriented fallback. |
+| Quality eligibility | `needed = minQuality[type] + (difficulty - 2)`; add 1 when quality weight exceeds 0.6; critical steps require 5; clamp to 1–5. Base bars: summarize 3, research 4, write 4, code 4, plan 3, check 4. |
+| Candidate selection | Among enabled models meeting the bar, maximize `qualityWeight * (quality / 5) + costWeight * costScore + speedWeight * (speed / 5)`. If none qualify, choose the best available, break quality ties by cost, and report `metBar: false`. |
+| Cost score | Normalize estimated cost on a log scale within the eligible candidate set: cheapest scores 1, dearest 0; an equal-price pool scores 1. The implementation floors costs at `1e-12` for logarithms. This is not the older linear baseline-savings formula. |
+| Estimates and savings | Estimate input tokens from characters and output tokens from the step-type table. Model-specific input/output rates produce estimated USD cost. The separate baseline model comes from the full catalog and supplies displayed savings; it does not define the log-cost selection score. |
+| Dependencies and parallel work | Run ready steps in dependency waves, in groups capped by `MAX_PARALLEL`; pass bounded dependency output. Difficulty 1 uses low effort; other steps use medium. |
+| Budget behavior | Check accumulated step spend before starting the next dependency wave. Already-started work and all ready groups in the current wave may exceed the threshold. Planner, comparison, and judge usage are outside that step-budget counter. Do not present it as a strict total-bill cap. |
+| Execution retry | Retry an errored step once. Prefer another provider; within that pool choose the cheapest model at least as good, or the best remaining model if none is as good. Same-provider alternatives are considered when no other-provider candidate exists. |
+| Borderline cascade | A non-check step is borderline when its chosen quality exactly equals the required bar. Apply free answer rules, then a model check. A failed check can trigger one redo on the cheapest better model. Current fallback behavior can keep the original answer. |
+| Receipt experiment | Compare the plan against one whole-task call to the strongest enabled model; a judge scores the answers in randomized order. Engine cost includes planner, steps, checks, and upgrades. Comparison and judge costs are separate. A cheaper single call is reported honestly. |
+
+Engine presets are `cheap = { quality: 0.2, cost: 0.7, speed: 0.1 }`, `balanced = { quality: 0.4, cost: 0.4, speed: 0.2 }`, and `best = { quality: 0.8, cost: 0.1, speed: 0.1 }`. Keep their mappings visible. A user-specified 90/10 efficiency/quality setting is a custom weight vector, not the `cheap` preset.
+
+Reviewed sources: [picker](https://github.com/bernardkim0805-cmyk/Quorum-/blob/98f567e09f3c4068c34ea3074c061b4f95e6b3c8/engine/src/pickModel.ts), [runner](https://github.com/bernardkim0805-cmyk/Quorum-/blob/98f567e09f3c4068c34ea3074c061b4f95e6b3c8/engine/src/runPlan.ts), [cascade](https://github.com/bernardkim0805-cmyk/Quorum-/blob/98f567e09f3c4068c34ea3074c061b4f95e6b3c8/engine/src/cascade.ts), and [receipt](https://github.com/bernardkim0805-cmyk/Quorum-/blob/98f567e09f3c4068c34ea3074c061b4f95e6b3c8/engine/src/receipt.ts).
+
+### Product integration gaps and owners
+
+These are pending interface and product requirements, not completed fixes or permission to change the algorithm.
+
+| Gap | Current source behavior | Required handoff / owner |
+|---|---|---|
+| User-connected candidates and execution | The catalog and provider wrapper are fixed; environment-supplied keys enable direct provider calls. Registration is not used by the engine. | **Bernard + Sharvesh:** supply eligible connected candidates and dispatch through their supported adapters while preserving scoring and selection rules. Missing credentials are configuration failures, not evidence of a connected agent. |
+| Planner connection scope | The splitter tries hardcoded Groq/Google planners, independently of the step-provider setting. | **Bernard + Sharvesh:** agree how authorized planner connections enter the existing planner/fallback sequence; disclose any unavailable connection. |
+| Approval before work | `runTask()` calls the execution/receipt path and returns its plan after execution. | **Bernard + Sharvesh + Justin:** expose an agreed plan/approve/execute boundary or adapter. **Kenneth:** do not call `runTask()` merely to preview a plan. Account for planning usage. |
+| Comparison authorization | `runWithReceipt()` supports `compareSingleCall: false`, but defaults to comparison; `runTask()` does not expose that option. | **Bernard + Sharvesh:** surface experiment enablement/authorization and its usage scope without removing or changing the comparison algorithm. **Kenneth:** show engine cost and total experiment cost separately. |
+| Shared plan and agent identity | Engine `Plan`/`PlanStep` and `StepReport` use model identities and differ from `OrchestrationPlan`/`WorkItem`. | **Bernard + Sharvesh:** agree an additive mapping to stable `assignedAgentId`, dependencies, estimates, reasons, and statuses. **Kenneth:** resolve names/logos through the directory; do not treat model names as agent IDs. |
+| Cancellation, permissions, questions, and streaming | The engine entry point lacks the host cancellation/approval interface and expanded UI states; `onStepDone` reports terminal steps after a parallel group settles. | **Bernard + Justin + Sharvesh:** agree interruption/control hooks and state mapping. **Kenneth:** mark unavailable controls accordingly; do not simulate cancellation or immediate per-item streaming. |
+| Quality evidence | An unavailable, failed, or unclear checker can return `passed: true` to keep an answer. A failed check with no successful upgrade can still end with step status `done`. | **Sharvesh + Bernard + Justin:** preserve the answer-retention policy while exposing separate structured assessment evidence. **Codex:** these cases are UNKNOWN/unvalidated, not positive training labels. **Kenneth:** distinguish execution completion from quality/review success. |
+| Usage completeness and attribution | Missing provider usage becomes zero. Step tokens cover the final output-producing call; step cost aggregates answer/check/redo. | **Bernard + Sharvesh:** add nullable, coverage-aware per-attempt observations without changing frozen report meanings. Include checks/retries/upgrades and operation roles. **Codex + Kenneth:** do not infer total token use from final-call counts or convert legacy zeros into known measurements. |
+| ML correlation and features | Reports lack complete run/invocation/attempt/event identity, model version, checker provenance, and required pre-dispatch features. | **Bernard + Sharvesh + Codex:** agree additive observations and capture timing. Record only features available before dispatch; output-token estimates are not requested output caps. Missing identity/version evidence remains unavailable. |
+| Learned-score loading | The engine reads static quality tables; Python scores and predictors are not wired into selection. Exact-equality checks interact with fractional EMA values. | **Sharvesh + Codex + Bernard:** agree a versioned immutable snapshot and shadow evaluation. Document fractional-score behavior; do not silently round scores, change borderline checks, lower bars, or substitute PASS probabilities. |
+| Observer delivery | The callback catches synchronous exceptions, not rejected promises from an asynchronous learning bridge. | **Bernard + Codex:** use a bounded delivery queue with handled failures, deduplication, flush/drop accounting, and private storage. Preserve engine execution behavior. |
+| Safe UI errors | Error/check-note fields can contain truncated raw exception text. | **Bernard + Justin:** translate errors into approved categories and safe messages before UI/headmaster/ML delivery. Truncation is not redaction. |
+| General tasks and learning mode | Fallback plans/prompts are teaching-oriented; engine prompts do not establish the full quiz/review/lock session policy. | **Justin + Bernard + Sharvesh:** agree task-mode/context adapters. **Kenneth:** keep general workspace and assessed-learning states distinct. Changes to planning/prompts require Sharvesh's coordination. |
+| Shared artifacts and export | Engine answers/step outputs do not implement versioned document edits, conflict handling, external connectors, or renderers. | **Bernard + Justin:** map reviewed outputs into versioned proposed changes. **Kenneth:** build workspace/review/export views against that service contract, not direct engine writes. |
+
+### Integration acceptance checklist
+
+- Keep the existing algorithm and frozen `StepReport` meanings; add adapters/envelopes rather than repurposing fields.
+- Mock-test connected-agent dispatch, plan approval, controls, status mapping, and attempt correlation before claiming end-to-end support. No paid calls are needed for these checks.
+- Record the distinction between answer retention, execution success, review approval, and assessed quality; do not reinterpret a legacy boolean as evidence the source does not provide.
+- Keep experiments, engine execution, and total measured usage separate; show unknown coverage explicitly.
+- Start ML in observation/shadow mode. Real data and agreed score semantics are required before live learned routing.
+- This documentation review did not rerun engine tests, modify engine files, or validate provider connections. Pending handoffs remain pending until their owners implement and verify them.
 
 ## Development
 
@@ -404,7 +460,6 @@ npm ci
 npm run check
 npm test
 npm run quorum -- "Explain Quorum" --mock
-npm run demo
 ```
 
 The `--mock` command makes no model calls. Without `--mock`, `npm run quorum` sends the request to a local Ollama model (`QUORUM_LOCAL_MODEL_URL`, default `http://127.0.0.1:11434`, loopback only; `QUORUM_LOCAL_MODEL`, default `llama3.2`).
@@ -415,7 +470,6 @@ The `--mock` command makes no model calls. Without `--mock`, `npm run quorum` se
 | `npm run build` | Emits type declarations to `dist/` |
 | `npm test` | Runs the tests in `test/` with Node's built-in test runner |
 | `npm run quorum -- "request"` | Runs one request end to end through the integration host |
-| `npm run demo` | Runs the local Learning mode quiz and review demo |
 | `npm run download` | Packages the source as a ZIP |
 
 ### Repository layout

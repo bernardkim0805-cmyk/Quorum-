@@ -1,5 +1,6 @@
 import type { AgentContract, OrchestrationPreferences, Preference, UserRequest } from '../../types.js'
 import type { OrchestrationAlgorithm } from '../algorithm/contracts.js'
+import { isPreferencePreset, tradeoffForPreset } from '../algorithm/preference-presets.ts'
 import type { VoiceTranscript } from './contracts.js'
 
 const numberWords: Readonly<Record<string, number | undefined>> = {
@@ -35,8 +36,6 @@ export interface VoiceOSToolSettings {
   preference?: string
 }
 
-const presets: readonly Preference[] = ['quality', 'balanced', 'efficiency', 'low_tokens']
-
 export function readVoiceOSPreferences(
   settings: VoiceOSToolSettings,
   current: OrchestrationPreferences,
@@ -49,9 +48,8 @@ export function readVoiceOSPreferences(
     return withQualityPercent(current, qualityPercent)
   }
   if (preference === undefined) return { status: 'unchanged', preferences: current }
-  const preset = presets.find(value => value === preference)
-  if (!preset) return { status: 'invalid', message: 'Unknown VoiceOS preference preset.' }
-  return { status: 'updated', preferences: { ...current, preference: preset, tradeoff: undefined } }
+  if (!isPreferencePreset(preference)) return { status: 'invalid', message: 'Unknown VoiceOS preference preset.' }
+  return withPreset(current, preference)
 }
 
 /** Parse an explicit setting in typed text. VoiceOS uses readVoiceOSPreferences. */
@@ -62,6 +60,8 @@ export function applyVoicePreferences(
   if (!transcript.isFinal) return { status: 'unchanged', preferences: current }
 
   const text = transcript.text.trim()
+  const preset = /^(?:(?:use|make it)\s+|set (?:the )?preference to\s+)?([a-z_]+)(?:\s+preset)?[.!?]*$/i.exec(text)?.[1].toLowerCase()
+  if (isPreferencePreset(preset)) return withPreset(current, preset)
   const matches = [...text.matchAll(weightPattern)]
   const weights = matches.filter(match =>
     /^(?:\s+(?:of the project|for this task))?\s*(?:[.!?,;]|$|and\b)/i.test(text.slice(match.index + match[0].length)),
@@ -95,6 +95,10 @@ export function applyVoicePreferences(
 
   if (qualityPercent === undefined) return { status: 'unchanged', preferences: current }
   return withQualityPercent(current, qualityPercent)
+}
+
+function withPreset(current: OrchestrationPreferences, preference: Preference): VoicePreferenceResult {
+  return { status: 'updated', preferences: { ...current, preference, tradeoff: tradeoffForPreset(preference) } }
 }
 
 function withQualityPercent(current: OrchestrationPreferences, qualityPercent: number): VoicePreferenceResult {
@@ -137,14 +141,16 @@ export async function planHostRequest(
   return {
     status: 'planned',
     preferences,
-    plan: plan.tradeoff || !preferences.tradeoff ? plan : { ...plan, tradeoff: preferences.tradeoff },
+    plan: preferences.tradeoff ? { ...plan, tradeoff: preferences.tradeoff } : plan,
   } as const
 }
 
 export function readRequestPreferences(request: UserRequest, toolSettings: VoiceOSToolSettings = {}): VoicePreferenceResult {
-  if (request.source === 'voice') return readVoiceOSPreferences(toolSettings, request.preferences)
-  if (request.source === 'text') {
-    return applyVoicePreferences({ text: request.text, isFinal: true, confidence: 1 }, request.preferences)
-  }
-  return { status: 'unchanged', preferences: request.preferences }
+  const result = request.source === 'voice'
+    ? readVoiceOSPreferences(toolSettings, request.preferences)
+    : request.source === 'text'
+      ? applyVoicePreferences({ text: request.text, isFinal: true, confidence: 1 }, request.preferences)
+      : { status: 'unchanged' as const, preferences: request.preferences }
+  if (result.status !== 'unchanged' || result.preferences.tradeoff) return result
+  return withPreset(result.preferences, result.preferences.preference)
 }

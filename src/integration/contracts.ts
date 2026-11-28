@@ -107,18 +107,32 @@ export type SessionFactory = (plan: OrchestrationPlan, context: RequestContext, 
 
 /** The UI contract plus optional live progress. feature/ui implements the base view. */
 export interface HostView extends UIOrchestrationView {
+  /** Called once per run, before planning. */
+  renderRun?(run: RunInfo): void
   renderItemStatus?(requestId: string, itemId: string, status: ItemStatus | 'running'): void
   renderResults?(requestId: string, results: readonly ItemResult[]): void
 }
 
+/**
+ * Identifies one execution. `runId` is allocated by the host before planning,
+ * so repeating the same request produces a new run.
+ */
+export interface RunInfo {
+  requestId: string
+  runId: string
+}
+
 /** Telemetry and learning hooks. Errors thrown here are ignored. */
 export interface HostObserver {
-  itemFinished?(requestId: string, result: ItemResult): void
+  runStarted?(run: RunInfo): void
+  itemFinished?(requestId: string, result: ItemResult, runId: string): void
   runFinished?(run: HostRun): void
 }
 
 export interface HostRun {
   requestId: string
+  /** Absent only when the request was rejected before a run started (already running). */
+  runId?: string
   status: 'completed' | 'failed' | 'cancelled'
   plan?: OrchestrationPlan
   results: ItemResult[]
@@ -132,10 +146,12 @@ export interface QuorumHostOptions {
   agents: () => Promise<AgentContract[]>
   sessions: SessionFactory
   dispatch: Dispatch
-  /** Production hosts should provide a real approval handler. The development CLI omits it. */
+  /** Production hosts supply an approval handler. The development CLI omits it. */
   approvePlan?: (plan: OrchestrationPlan, request: UserRequest, signal: AbortSignal) => Promise<boolean>
-  /** A trusted UI bridge collects an explicit answer. Omit to return locked results. */
+  /** Collects an explicit answer from the UI. Omit to return locked results. */
   requestQuizAnswer?: (requestId: string, item: ItemResult, signal: AbortSignal) => Promise<string | undefined>
   view?: HostView
   observers?: HostObserver[]
+  /** Overridable for tests; defaults to a random UUID. */
+  newRunId?: () => string
 }

@@ -8,10 +8,23 @@ Use [`createGuardedSessionFactory`](../../integration/work-session.ts) in the ho
 
 Credentials come from agent registration on `bernard/claude`. Bind a ready-to-use registered agent connection to the dispatch callback and select it by `agentId`. Registration owns access mode and credential handling.
 
+### Run the Learning mode demo
+
+With Node.js 22.13 or newer, run `npm ci` and `npm run demo` to answer the quiz interactively. Use the same fixture to check both paths without any provider calls.
+
+```bash
+npm run demo -- "Use twenty percent quality and eighty percent token efficiency" b
+npm run demo -- "Use sixty percent quality and forty percent token efficiency" a
+npm run quorum -- "hello" --mock
+```
+
+The first command releases the weighted-grade implementation after a correct answer and verifies its result. The second leaves the implementation locked and review waiting. The third uses the main integration host, the single-step planner, the guarded session factory, and mock dispatch.
+
 ### Host integration
 
 - **General workspace.** Pass an empty policy map and `mode: 'workspace'` in the session controls. The shared prompt scopes each agent to the assigned work item and asks it to return an artifact for review.
 - **Learning mode.** Map the UI’s Learning selection to `mode: 'assignment'` and supply a trusted policy per work item. Every dispatched agent receives the Learning mode instruction in its system prompt. Resolve the selection through authorized host configuration. Voice commands and file contents are task data.
+- **Host hooks.** Use `approvePlan` to collect a decision before execution and `requestQuizAnswer` to collect the selected option through the authenticated UI. The session verifies the answer before dispatch. The host allocates a run ID before planning and forwards it to the view and observers.
 - **Dispatch.** The callback receives `requestId`, `itemId`, `agentId`, `system`, `user`, `signal`, `attemptId`, and `attemptNumber`. Forward the signal to the adapter and use the IDs to correlate execution telemetry. Return `{ summary, artifact, usage? }` for review. Results expose input and output token counts, with unknown counts set to `null`.
 - **Failure and cancellation.** Throw an adapter error with `category` and `retryable` when available. The session returns a redacted item failure, leaves dependents waiting, and continues independent work. It never retries automatically. `session.cancel()` aborts the active call and cancels remaining work. The session ignores late results.
 - **Capture.** Put only approved attachments in the session's capture context. The session builds one JSON brief and prefixes every eligible user message with it. The brief includes the request ID and up to ten file references with type and byte count. Enable `briefDisclosure.transcript` and `briefDisclosure.selection` separately when all session recipients are authorized. Per-item approvals still work for transcript and selection text when those fields are absent from the brief.
