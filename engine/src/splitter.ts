@@ -7,13 +7,17 @@
 // and loops are rejected. If nothing usable is left we use a safe default plan
 // (summarize -> explain + quiz -> check). MOCK_AI=true returns the example plan.
 
-import { callModel } from "./callModel.js";
-import { models } from "./models.js";
 import type { Provider, StepType } from "./models.js";
 import { estimateCost } from "./pickModel.js";
+import { routingCandidates, capableOf, getConnectedAgents } from "./agents.js";
+import type { Candidate } from "./agents.js";
+import { callAgent, AgentCallError } from "./adapters.js";
+import { newRunContext } from "./events.js";
+import type { RunContext } from "./events.js";
 import type { Step } from "./types.js";
 
-// Tried in order. If one errors or its reply is unusable, the next one plans.
+// Preferred planners, tried in order when the user has connected them. If one
+// errors or its reply is unusable, the next one plans.
 // Groq qwen first: free and fast. Hydrogen as backup: slower, and it was
 // returning 503s and 402s on 2026-11-28.
 export const PLANNERS: { provider: Provider; name: string }[] = [
@@ -308,17 +312,37 @@ export function validatePlan(raw: unknown): { steps: Step[]; problems: string[];
   return { steps: steps, problems: problems, loop: hasLoop(steps) };
 }
 
-function priceOf(modelName: string, tokensIn: number, tokensOut: number): number {
-  for (const model of models) {
-    if (model.name === modelName) {
-      return estimateCost(model, tokensIn, tokensOut);
+// Who may plan: connected agents only. The preferred planner models (PLANNERS)
+// come first if the user connected them; otherwise the best connected agent
+// that may do "plan" steps.
+export function plannerCandidates(): Candidate[] {
+  const pool = capableOf(routingCandidates(), "plan");
+  const out: Candidate[] = [];
+  for (const preferred of PLANNERS) {
+    for (const c of pool) {
+      if (c.modelId === preferred.name && !out.includes(c)) {
+        out.push(c);
+        break;
+      }
     }
   }
-  return 0;
+  if (out.length === 0) {
+    let best: Candidate | null = null;
+    for (const c of pool) {
+      const cheaper = best !== null && estimateCost(c, 600, 500) < estimateCost(best, 600, 500);
+      if (best === null || c.quality.plan > best.quality.plan || (c.quality.plan === best.quality.plan && cheaper)) {
+        best = c;
+      }
+    }
+    if (best !== null) {
+      out.push(best);
+    }
+  }
+  return out;
 }
 
-export async function splitTask(task: string): Promise<SplitResult> {
-  if (process.env.MOCK_AI === "true") {
+export async function splitTask(task: string, ctx: RunContext = newRunContext()): Promise<SplitResult> {
+  if (process.env.MOCK_AI === "true" && getConnectedAgents() === null) {
     return {
       steps: examplePlan(),
       usedFallback: false,
@@ -334,18 +358,33 @@ export async function splitTask(task: string): Promise<SplitResult> {
   let tokensIn = 0;
   let tokensOut = 0;
   let cost = 0;
+  let previousAttemptId: string | null = null;
 
-  for (const planner of PLANNERS) {
+  const planners = plannerCandidates();
+  if (planners.length === 0) {
+    problems.push("no connected agent can plan");
+  }
+
+  for (let i = 0; i < planners.length; i++) {
+    const planner = planners[i];
     let reply;
     try {
-      reply = await callModel(planner.provider, planner.name, PLANNER_PROMPT, "Request: " + task, "low");
+      reply = await callAgent(planner, "planner", PLANNER_PROMPT, "Request: " + task, "low", ctx, {
+        stepId: null,
+        stepType: null,
+        attemptNumber: i + 1,
+        replacesAttemptId: previousAttemptId,
+        retryReason: previousAttemptId !== null ? "error" : null,
+      });
     } catch (err) {
-      problems.push(planner.name + " failed (" + String(err).replace(/\s+/g, " ").slice(0, 80) + ")");
+      previousAttemptId = err instanceof AgentCallError ? err.attemptId : null;
+      problems.push(planner.name + " failed (" + (err instanceof Error ? err.message : String(err)).slice(0, 80) + ")");
       continue;
     }
+    previousAttemptId = reply.attemptId;
     tokensIn = tokensIn + reply.tokensIn;
     tokensOut = tokensOut + reply.tokensOut;
-    cost = cost + priceOf(planner.name, reply.tokensIn, reply.tokensOut);
+    cost = cost + estimateCost(planner, reply.tokensIn, reply.tokensOut);
 
     const parsed = extractJson(reply.text);
     if (parsed === null) {

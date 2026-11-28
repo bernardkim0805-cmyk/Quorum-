@@ -1,12 +1,16 @@
 // Tests for the splitter. Run with: npm run test:split
 //
 // Part 1 is offline: feeds messy replies straight into the checker.
-// Part 2 makes 3 real planner calls on gemini-4-hydrogen (one simple task,
-// two teaching tasks).
+// Part 2 (only with RUN_REAL=true) makes 3 real planner calls through the
+// agents connected from this machine's .env (one simple task, two teaching).
 
 import "dotenv/config";
 import { splitTask, extractJson, validatePlan, hasLoop, fallbackPlan, examplePlan } from "../src/splitter.js";
 import type { Step } from "../src/types.js";
+import { fixtureAgents, setConnectedAgents, agentsFromEnv } from "../src/agents.js";
+import { setAdapter } from "../src/adapters.js";
+
+const REAL = process.env.RUN_REAL === "true";
 
 let failures = 0;
 let warnings = 0;
@@ -104,10 +108,17 @@ async function main() {
   check("mock returns the example plan, no tokens", mock.steps.length === 4 && !mock.usedFallback && mock.tokensIn === 0, mock.note);
   process.env.MOCK_AI = "false";
 
-  // both planners fail: TIMEOUT_MS=1 cuts every call off before it is sent, so this is free
-  process.env.TIMEOUT_MS = "1";
+  // both planners fail: a plugged API adapter that always errors (no network)
+  setConnectedAgents(fixtureAgents().filter((a) => a.modelId === "qwen/qwen3.8-27b" || a.modelId === "gemini-4-hydrogen"));
+  setAdapter("api", {
+    kind: "api",
+    async call() {
+      return { status: "failed", text: "", inputTokens: null, outputTokens: null, usageProvenance: "unavailable", failureCategory: "rate_limited", retryable: true, httpStatus: 429 };
+    },
+  });
   const dead = await splitTask("anything");
-  process.env.TIMEOUT_MS = "60000";
+  setAdapter("api", undefined);
+  setConnectedAgents(null);
   check(
     "both planners fail -> default plan, note names both",
     dead.usedFallback && dead.plannerModel === null && dead.note.includes("qwen/qwen3.8-27b failed") && dead.note.includes("gemini-4-hydrogen failed"),
@@ -115,6 +126,10 @@ async function main() {
   );
 
   console.log("");
+  if (!REAL) {
+    console.log("SKIP  real planner calls (set RUN_REAL=true)");
+  } else {
+  setConnectedAgents(agentsFromEnv()); // explicit: the keys in this machine's .env
   console.log("--- real planner calls (qwen/qwen3.8-27b on Groq, gemini-4-hydrogen as backup) ---");
 
   const tasks = [
@@ -161,6 +176,7 @@ async function main() {
   }
   console.log("");
   console.log("3 planner calls took " + seconds + "s in parallel");
+  }
 
   console.log("");
   if (failures > 0) {

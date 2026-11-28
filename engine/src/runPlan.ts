@@ -2,17 +2,25 @@
 //
 // A step is ready when every step it depends on is done. Each wave runs its
 // ready steps in groups of MAX_PARALLEL. A step that errors is retried once on
-// a backup model. No new wave starts once spending passes MAX_BUDGET_USD.
+// a backup agent. No new wave starts once spending passes MAX_BUDGET_USD.
+// Only connected agents are used (agents.ts); every call goes through
+// callAgent() (adapters.ts), which records an AttemptEvent for the ML checker.
 // Steps that can never run (a dependency failed, budget ran out) are marked
 // failed with the reason, so the UI can show why.
 //
 // onStepDone(report) fires once per step, for Bernard's logger and Kenneth's UI.
 
 import "dotenv/config";
-import { callModel } from "./callModel.js";
 import type { Effort } from "./callModel.js";
-import { enabledModels, expectedOutputTokens } from "./models.js";
-import type { Model, Provider, StepType } from "./models.js";
+import { expectedOutputTokens } from "./models.js";
+import type { Provider, StepType } from "./models.js";
+import { routingCandidates, capableOf } from "./agents.js";
+import type { AgentProvider, Candidate } from "./agents.js";
+import { callAgent, AgentCallError } from "./adapters.js";
+import type { AgentReply } from "./adapters.js";
+import { newRunContext, newId, record } from "./events.js";
+import type { RunContext } from "./events.js";
+import { applySnapshot } from "./learning.js";
 import { pickModel, estimateCost, countTokens, getBaselineModel } from "./pickModel.js";
 import { buildSystemPrompt } from "./prompts.js";
 import { isBorderline, quickCheck, pickUpgrade } from "./cascade.js";
@@ -27,7 +35,7 @@ export interface StepReport {
   description: string;
   status: "done" | "failed";
   wave: number; // 0 if it never ran
-  provider: Provider | null;
+  provider: Provider | AgentProvider | null; // API provider for api-key agents, else the agent's provider
   model: string | null; // the model that produced the output
   firstChoice: string | null; // what pickModel chose (differs from model if retried)
   retried: boolean;
@@ -49,6 +57,9 @@ export interface StepReport {
   checked: boolean; // true if the answer got a quick check
   checkNote: string | null; // what the checker said
   upgradedFrom: string | null; // model whose answer failed the check and was replaced
+  // Added after v1 (new fields only; nothing above changed):
+  agentId: string | null; // the connected agent that produced the final output
+  finalAttemptId: string | null; // links to the AttemptEvent for that output
 }
 
 export interface PlanResult {
@@ -129,11 +140,11 @@ export function buildInput(task: string, step: Step, steps: Step[], outputs: Rec
 // Models from a DIFFERENT provider are tried first: if the failure was an
 // outage, a rate limit or an empty account, the same provider would fail too.
 // Same-provider models are only used when no other provider is switched on.
-export function pickBackup(step: Step, failed: Model, inputText: string): Model | null {
-  const otherProviders: Model[] = [];
-  const sameProvider: Model[] = [];
-  for (const model of enabledModels()) {
-    if (model.name === failed.name) {
+export function pickBackup(step: Step, failed: Candidate, inputText: string): Candidate | null {
+  const otherProviders: Candidate[] = [];
+  const sameProvider: Candidate[] = [];
+  for (const model of capableOf(routingCandidates(), step.type)) {
+    if (model.agentId === failed.agentId) {
       continue;
     }
     if (model.provider === failed.provider) {
@@ -149,13 +160,13 @@ export function pickBackup(step: Step, failed: Model, inputText: string): Model 
   return chooseBackup(step, failed, inputText, sameProvider);
 }
 
-function chooseBackup(step: Step, failed: Model, inputText: string, pool: Model[]): Model | null {
+function chooseBackup(step: Step, failed: Candidate, inputText: string, pool: Candidate[]): Candidate | null {
   const tokensIn = countTokens(inputText);
   const tokensOut = expectedOutputTokens[step.type];
   const failedQ = failed.quality[step.type];
 
-  let cheapestGoodEnough: Model | null = null;
-  let bestRemaining: Model | null = null;
+  let cheapestGoodEnough: Candidate | null = null;
+  let bestRemaining: Candidate | null = null;
 
   for (const model of pool) {
     const q = model.quality[step.type];
@@ -215,6 +226,8 @@ function emptyReport(step: Step): StepReport {
     checked: false,
     checkNote: null,
     upgradedFrom: null,
+    agentId: null,
+    finalAttemptId: null,
   };
 }
 
@@ -224,13 +237,21 @@ export async function runStep(
   steps: Step[],
   outputs: Record<string, string>,
   weights: Weights,
-  wave: number
+  wave: number,
+  ctx: RunContext = newRunContext()
 ): Promise<StepReport> {
   const report = emptyReport(step);
   report.wave = wave;
 
   const input = buildInput(task, step, steps, outputs);
-  const choice = pickModel(step, input, weights);
+  let choice;
+  try {
+    choice = pickModel(step, input, weights);
+  } catch (err) {
+    // No connected agent can do this step: fail the step, not the whole run.
+    report.error = shortError(err);
+    return report;
+  }
   const effort: Effort = step.difficulty === 1 ? "low" : "medium";
   const system = buildSystemPrompt(step.type);
 
@@ -239,22 +260,55 @@ export async function runStep(
   report.needed = choice.needed;
   report.reason = choice.reason;
 
-  let used: Model = choice.model;
-  let reply = null;
+  // Shadow mode: what would the learned scores have picked? Recorded, never used.
+  if (ctx.shadow !== null) {
+    let shadowPick: Candidate | null = null;
+    try {
+      shadowPick = pickModel(step, input, weights, applySnapshot(routingCandidates(), ctx.shadow)).model;
+    } catch (err) {
+      shadowPick = null;
+    }
+    record(ctx, {
+      kind: "shadow",
+      schemaVersion: 1,
+      eventId: newId(),
+      runId: ctx.runId,
+      stepId: step.id,
+      stepType: step.type,
+      snapshotVersion: ctx.shadow.version,
+      liveAgentId: choice.model.agentId,
+      liveModelId: choice.model.modelId,
+      shadowAgentId: shadowPick ? shadowPick.agentId : null,
+      shadowModelId: shadowPick ? shadowPick.modelId : null,
+      agree: shadowPick !== null && shadowPick.agentId === choice.model.agentId,
+    });
+  }
+
+  const ids = { stepId: step.id, stepType: step.type };
+  let used: Candidate = choice.model;
+  let reply: AgentReply;
+  let attemptNumber = 1;
   const started = Date.now();
 
   try {
-    reply = await callModel(used.provider, used.name, system, input, effort);
+    reply = await callAgent(used, "execution", system, input, effort, ctx, { ...ids, attemptNumber: 1 });
   } catch (firstErr) {
+    const firstAttemptId = firstErr instanceof AgentCallError ? firstErr.attemptId : null;
     const backup = pickBackup(step, used, input);
     if (backup === null) {
-      report.error = used.name + " failed (" + shortError(firstErr) + ") and there is no other model to try";
+      report.error = used.name + " failed (" + shortError(firstErr) + ") and there is no other connected agent to try";
       report.latencyMs = Date.now() - started;
       return report;
     }
     report.retried = true;
+    attemptNumber = 2;
     try {
-      reply = await callModel(backup.provider, backup.name, system, input, effort);
+      reply = await callAgent(backup, "retry", system, input, effort, ctx, {
+        ...ids,
+        attemptNumber: 2,
+        replacesAttemptId: firstAttemptId,
+        retryReason: "error",
+      });
       report.reason = report.reason + " " + used.name + " failed, so it was retried on " + backup.name + ".";
       used = backup;
     } catch (secondErr) {
@@ -268,21 +322,27 @@ export async function runStep(
   let cost = estimateCost(used, reply.tokensIn, reply.tokensOut);
   let extra = 0;
 
-  // Only just good enough? Check it, and redo once on a better model if it fails.
+  // Only just good enough? Check it, and redo once on a better agent if it fails.
   if (isBorderline(step, used.quality[step.type], choice.needed)) {
-    const check = await quickCheck(step, input, reply.text);
+    // The check is about the answer from THIS attempt; a FAIL is pinned to it.
+    const check = await quickCheck(step, input, reply.text, ctx, reply.attemptId);
     report.checked = true;
     report.checkNote = check.note;
     cost = cost + check.costUsd;
     extra = extra + check.costUsd;
 
-    if (!check.passed) {
+    if (check.verdict === "FAIL") {
       const better = pickUpgrade(step, used, input);
       if (better === null) {
-        report.checkNote = check.note + "; no better model switched on, kept the answer";
+        report.checkNote = check.note + "; no better connected agent, kept the answer";
       } else {
         try {
-          const redo = await callModel(better.provider, better.name, system, input, effort);
+          const redo = await callAgent(better, "retry", system, input, effort, ctx, {
+            ...ids,
+            attemptNumber: attemptNumber + 1,
+            replacesAttemptId: reply.attemptId,
+            retryReason: "check-failed",
+          });
           // The first answer was paid for but thrown away.
           extra = extra + estimateCost(used, reply.tokensIn, reply.tokensOut);
           cost = cost + estimateCost(better, redo.tokensIn, redo.tokensOut);
@@ -299,8 +359,10 @@ export async function runStep(
 
   const baseline = getBaselineModel();
   report.status = "done";
-  report.provider = used.provider;
+  report.provider = used.apiProvider ?? used.agentProvider;
   report.model = used.name;
+  report.agentId = used.agentId;
+  report.finalAttemptId = reply.attemptId;
   report.freeTier = used.free;
   report.quality = used.quality[step.type];
   report.metBar = report.quality >= choice.needed;
@@ -336,8 +398,10 @@ export async function runPlan(
   steps: Step[],
   task: string,
   weights: Weights,
-  onStepDone?: (report: StepReport) => void
+  onStepDone?: (report: StepReport) => void,
+  ctx?: RunContext
 ): Promise<PlanResult> {
+  const context = ctx ?? newRunContext();
   const started = Date.now();
   const status: Record<string, StepStatus> = {};
   const outputs: Record<string, string> = {};
@@ -378,7 +442,7 @@ export async function runPlan(
       const group = ready.slice(i, i + groupSize);
       const promises: Promise<StepReport>[] = [];
       for (const step of group) {
-        promises.push(runStep(step, task, steps, outputs, weights, waves));
+        promises.push(runStep(step, task, steps, outputs, weights, waves, context));
       }
       const results = await Promise.all(promises);
 

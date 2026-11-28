@@ -9,6 +9,8 @@ import type { Step, Weights } from "../src/types.js";
 const envProviders = process.env.PROVIDERS;
 process.env.PROVIDERS = "google,openai,groq";
 process.env.FREE_ONLY = "false";
+// No API calls here: route over the mock fixtures (every table row as a connected agent).
+process.env.MOCK_AI = "true";
 
 let failures = 0;
 
@@ -127,7 +129,7 @@ process.env.FREE_ONLY = "true";
 const fallback = pickModel(steps[3], inputText, settings[1].weights);
 check("fallback: metBar is false", fallback.metBar === false, "");
 check("fallback: still returns a model", fallback.model.free === true, fallback.model.name + " q" + fallback.quality);
-check("fallback: reason says so", fallback.reason.includes("no switched-on model"), "");
+check("fallback: reason says so", fallback.reason.includes("no connected agent"), "");
 console.log("  " + fallback.reason);
 process.env.FREE_ONLY = "false";
 
