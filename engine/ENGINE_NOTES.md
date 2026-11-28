@@ -240,3 +240,12 @@ For Kenneth (UI):
 - Arrows between steps are not in StepReport (it says what happened, not the
   plan). They are in `runTask(...).plan.steps[].dependsOn` (and
   `receipt.engine.plan`). Draw an arrow from each id in dependsOn.
+
+### StepReport additions after v1 (2026-11-28, additive only)
+
+- `agentId: string | null`: the connected agent that produced the output.
+- `finalAttemptId: string | null`: links the report to its AttemptEvent.
+- `provider` may now also be an agent provider (`claude`, `codex`, `gemini`,
+  `local-model`, `custom-api`) for non-API agents.
+
+ML events (attempt / check / shadow) are documented in AGENTS-README.md.
