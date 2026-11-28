@@ -11,7 +11,7 @@ const PREFS: Array<{ value: Preference; label: string }> = [
   { value: 'low_tokens', label: 'Cheap' },
 ]
 
-export default function RequestBar({ onSubmit, busy }: { onSubmit: (input: UIRequestInput) => Promise<unknown>; busy: boolean }) {
+export default function RequestBar({ onSubmit, busy, leftInset = 0 }: { onSubmit: (input: UIRequestInput) => Promise<unknown>; busy: boolean; leftInset?: number }) {
   const [text, setText] = useState('')
   const [preference, setPreference] = useState<Preference>('balanced')
   const [maxParallelAgents, setMax] = useState(4)
@@ -30,7 +30,8 @@ export default function RequestBar({ onSubmit, busy }: { onSubmit: (input: UIReq
   return (
     <form
       onSubmit={submit}
-      className="fixed inset-x-3 bottom-4 z-20 mx-auto flex max-w-2xl flex-wrap items-center gap-2 rounded-[22px] border border-line bg-surface p-2 shadow-card sm:flex-nowrap sm:rounded-full"
+      style={{ left: 12 + leftInset }}
+      className="fixed inset-x-3 bottom-4 transition-[left] duration-300 ease-[cubic-bezier(.16,1,.3,1)] z-20 mx-auto flex max-w-2xl flex-wrap items-center gap-2 rounded-[22px] border border-line bg-surface p-2 shadow-card sm:flex-nowrap sm:rounded-full"
     >
       <label className="sr-only" htmlFor="req">What do you need help with?</label>
       <input

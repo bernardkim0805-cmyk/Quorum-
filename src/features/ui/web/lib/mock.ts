@@ -118,9 +118,6 @@ function run(request: UserRequest, view: UIOrchestrationView, start: WorkItem[],
   }
 }
 
-export function startSampleRun(view: UIOrchestrationView): MockRun {
-  return run(SAMPLE_REQUEST, view, SAMPLE_PLAN.workItems, SAMPLE_GATE, SAMPLE_PLAN.rationale, 0)
-}
 
 export function startMockOrchestrator(request: UserRequest, view: UIOrchestrationView): { run: MockRun; gate: LearnGate; steps: Record<string, StepMeta> } {
   const n = Math.max(2, Math.min(TEMPLATE.length, request.preferences.maxParallelAgents))
@@ -137,4 +134,112 @@ export function startMockOrchestrator(request: UserRequest, view: UIOrchestratio
   }
   const rationale = `${n} agents share the work. “${lockedItem.title}” is the part you’ll learn from, so it waits until you explain it.`
   return { run: run(request, view, items, gate, rationale, 900), gate, steps }
+}
+
+// ---------- the project list ----------
+
+/** A project as the sidebar knows it: one request and everything the agents did for it. */
+export interface SeedProject {
+  title: string
+  request: UserRequest
+  plan: OrchestrationPlan
+  gate: LearnGate | null
+  steps: Record<string, StepMeta>
+}
+
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+const req = (id: string, text: string, minutes: number, preference: UserRequest['preferences']['preference'] = 'balanced'): UserRequest => ({
+  id,
+  text,
+  source: 'voice',
+  preferences: { preference, maxParallelAgents: 4 },
+  createdAt: ago(minutes),
+})
+
+/** Example projects so the sidebar has history to show. All synthetic. */
+export const SAMPLE_PROJECTS: SeedProject[] = [
+  { title: SAMPLE_TITLE, request: SAMPLE_REQUEST, plan: SAMPLE_PLAN, gate: SAMPLE_GATE, steps: SAMPLE_STEPS },
+  {
+    title: 'Physics lab report',
+    request: req('lab', 'Help me write up my pendulum lab, but I want to do the error analysis myself.', 26 * 60, 'quality'),
+    plan: {
+      requestId: 'lab',
+      rationale: 'Research and drafting go to agents. The uncertainty analysis is yours, so it waits until you can explain error propagation.',
+      workItems: [
+        { id: 'l1', title: 'Find the pendulum period formula', description: 'Collect the small-angle formula and its assumptions.', assignedAgentId: 'gemini', estimatedTokens: 1800, status: 'done' },
+        { id: 'l2', title: 'Draft the method section', description: 'Write up the setup and procedure from your notes.', assignedAgentId: 'claude-code', estimatedTokens: 2600, status: 'running' },
+        { id: 'l3', title: 'Uncertainty analysis', description: 'Propagate the timing and length errors into g.', assignedAgentId: 'claude-code', estimatedTokens: 2200, status: 'queued' },
+        { id: 'l4', title: 'Error propagation check', description: 'Ask you to explain how measurement errors combine. Hints only, never the answer.', assignedAgentId: 'local-model', estimatedTokens: 1100, status: 'queued' },
+      ],
+    },
+    gate: {
+      gateItemId: 'l4',
+      lockedItemId: 'l3',
+      concept: 'error propagation',
+      question: 'In your own words: when you square the period to find g, what happens to its percentage error, and why?',
+    },
+    steps: {
+      l1: { stepType: 'research', difficulty: 1, wave: 1, estCostUsd: 0.02 },
+      l2: { stepType: 'write', difficulty: 2, wave: 2, estCostUsd: 0.05 },
+      l3: { stepType: 'write', difficulty: 2, wave: 3, estCostUsd: 0.04 },
+      l4: { stepType: 'check', difficulty: 1, wave: 2, estCostUsd: 0 },
+    },
+  },
+  {
+    title: 'Flashcard quiz app',
+    request: req('cards', 'Build a flashcard app for my bio exam, but let me write the spaced-repetition logic.', 2 * 24 * 60),
+    plan: {
+      requestId: 'cards',
+      rationale: 'Screens and storage went to agents. You wrote the spaced-repetition logic after explaining how review intervals grow.',
+      workItems: [
+        { id: 'c1', title: 'Plan the app', description: 'Split the app into screens, storage and scheduling.', assignedAgentId: 'claude-code', estimatedTokens: 1900, status: 'done' },
+        { id: 'c2', title: 'Card editor and deck list', description: 'Create, edit and group cards into decks.', assignedAgentId: 'codex', estimatedTokens: 4100, status: 'done' },
+        { id: 'c3', title: 'Review scheduler', description: 'Pick which cards come up next.', assignedAgentId: 'codex', estimatedTokens: 2400, status: 'done' },
+        { id: 'c4', title: 'Spaced repetition check', description: 'Ask you to explain why review gaps get longer. Hints only, never the answer.', assignedAgentId: 'local-model', estimatedTokens: 1000, status: 'done' },
+      ],
+    },
+    gate: {
+      gateItemId: 'c4',
+      lockedItemId: 'c3',
+      concept: 'spaced repetition',
+      question: 'In your own words: why should the gap before the next review grow each time you get a card right?',
+    },
+    steps: {
+      c1: { stepType: 'plan', difficulty: 1, wave: 1, estCostUsd: 0.03 },
+      c2: { stepType: 'code', difficulty: 2, wave: 2, estCostUsd: 0.06 },
+      c3: { stepType: 'code', difficulty: 2, wave: 3, estCostUsd: 0.04 },
+      c4: { stepType: 'check', difficulty: 1, wave: 2, estCostUsd: 0 },
+    },
+  },
+  {
+    title: 'Portfolio website',
+    request: req('folio', 'Set up my portfolio site, but I want to learn the CSS layout part.', 6 * 24 * 60, 'low_tokens'),
+    plan: {
+      requestId: 'folio',
+      rationale: 'Scaffolding and content went to agents; you built the grid layout after explaining how CSS grid tracks size.',
+      workItems: [
+        { id: 'p1', title: 'Scaffold the site', description: 'Pages, routing and build setup.', assignedAgentId: 'codex', estimatedTokens: 2300, status: 'done' },
+        { id: 'p2', title: 'Project write-ups', description: 'Summarise three projects from your notes.', assignedAgentId: 'gemini', estimatedTokens: 2000, status: 'done' },
+        { id: 'p3', title: 'Grid layout', description: 'Lay out the project cards.', assignedAgentId: 'codex', estimatedTokens: 1500, status: 'done' },
+        { id: 'p4', title: 'CSS grid check', description: 'Ask you to explain how grid tracks size. Hints only, never the answer.', assignedAgentId: 'local-model', estimatedTokens: 900, status: 'done' },
+      ],
+    },
+    gate: {
+      gateItemId: 'p4',
+      lockedItemId: 'p3',
+      concept: 'CSS grid',
+      question: 'In your own words: what does 1fr mean in a grid track?',
+    },
+    steps: {
+      p1: { stepType: 'code', difficulty: 1, wave: 1, estCostUsd: 0.03 },
+      p2: { stepType: 'summarize', difficulty: 1, wave: 1, estCostUsd: 0.01 },
+      p3: { stepType: 'code', difficulty: 1, wave: 2, estCostUsd: 0.02 },
+      p4: { stepType: 'check', difficulty: 1, wave: 1, estCostUsd: 0 },
+    },
+  },
+]
+
+/** Keeps an example project moving (or waiting on the student) like a live run would. */
+export function startProjectRun(seed: SeedProject, view: UIOrchestrationView): MockRun {
+  return run(seed.request, view, seed.plan.workItems, seed.gate, seed.plan.rationale, 0)
 }

@@ -49,7 +49,7 @@ const SPARE: Array<[string, string]> = [
   ['#F2FFCC', '#A8D400'],
   ['#D9F3FF', '#22B8E0'],
 ]
-const colourFor = (id: string): [string, string] => {
+export const colourFor = (id: string): [string, string] => {
   if (AGENT_COLOURS[id]) return AGENT_COLOURS[id]
   let h = 0
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0

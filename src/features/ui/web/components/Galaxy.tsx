@@ -22,6 +22,8 @@ interface GalaxyProps {
   projectStatus: string
   gate: GateState | null
   complete: boolean
+  /** Pixels covered on the left (the project sidebar); the scene re-centres in the space that's left. */
+  leftInset?: number
 }
 
 const HOME = new THREE.Vector3(0, 23, 43)
@@ -416,6 +418,29 @@ function CameraRig({ registry, focusedId, reduceMotion }: { registry: MutableRef
   )
 }
 
+/** Slides the scene's centre right by half the covered width (and zooms out to fit), easing with the sidebar. */
+function ViewInset({ inset, reduceMotion }: { inset: number; reduceMotion: boolean }) {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
+  const size = useThree((s) => s.size)
+  const current = useRef(inset)
+  const applied = useRef<number | null>(null)
+  useFrame((_, raw) => {
+    const k = reduceMotion ? 1 : 1 - Math.exp(-Math.min(raw, 0.05) * 8)
+    current.current += (inset - current.current) * k
+    const x = -current.current / 2
+    if (applied.current !== null && Math.abs(applied.current - x) < 0.05) return
+    camera.setViewOffset(size.width, size.height, x, 0, size.width, size.height)
+    // pull back a little too, so the whole system still fits the narrower space
+    camera.zoom = 1 - (current.current / size.width) * 0.6
+    camera.updateProjectionMatrix()
+    applied.current = x
+  })
+  useEffect(() => {
+    applied.current = null // force a re-apply after a resize
+  }, [size.width, size.height])
+  return null
+}
+
 type LabelEls = MutableRefObject<Map<string, HTMLButtonElement>>
 
 /**
@@ -484,7 +509,7 @@ function LabelSync({ registry, labels, focusedId }: { registry: MutableRefObject
   return null
 }
 
-export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, projectStatus, gate, complete }: GalaxyProps) {
+export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, projectStatus, gate, complete, leftInset = 0 }: GalaxyProps) {
   const registry = useRef<Registry>(new Map())
   const labels = useRef(new Map<string, HTMLButtonElement>())
   const slow = reduceMotion ? 0.2 : 1
@@ -520,6 +545,7 @@ export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, proje
         {showTether && <GateTether registry={registry} from={gate!.gateAgentId!} to={gate!.lockedAgentId!} slow={slow} />}
         <CameraRig registry={registry} focusedId={focusedId} reduceMotion={reduceMotion} />
         <LabelSync registry={registry} labels={labels} focusedId={focusedId} />
+        <ViewInset inset={leftInset} reduceMotion={reduceMotion} />
       </Canvas>
       <div className="pointer-events-none fixed inset-0 z-[5] overflow-hidden">
         {items.map((l) => (

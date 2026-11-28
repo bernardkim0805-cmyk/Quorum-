@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-28T16:40:17.928722+00:00",
+  "generatedAt": "2026-11-28T18:01:07.163669+00:00",
   "title": "Design System: Quorum",
   "extensions": {
     "colorMeta": {
@@ -169,9 +169,9 @@
           "#eaf0ed"
         ]
       },
-      "glass-planner-blue": {
+      "glass-claude-code-blue": {
         "role": "agent",
-        "displayName": "Planner Glass Blue",
+        "displayName": "Claude Code Glass Blue",
         "canonical": "oklch(64.8% 0.189 258.5)",
         "tonalRamp": [
           "#000828",
@@ -184,9 +184,9 @@
           "#d2f1ff"
         ]
       },
-      "glass-frontend-violet": {
+      "glass-codex-violet": {
         "role": "agent",
-        "displayName": "Frontend Glass Violet",
+        "displayName": "Codex Glass Violet",
         "canonical": "oklch(62.8% 0.230 297.0)",
         "tonalRamp": [
           "#11002a",
@@ -199,9 +199,9 @@
           "#f4e3ff"
         ]
       },
-      "glass-backend-teal": {
+      "glass-gemini-teal": {
         "role": "agent",
-        "displayName": "Backend Glass Teal",
+        "displayName": "Gemini Glass Teal",
         "canonical": "oklch(74.5% 0.146 167.7)",
         "tonalRamp": [
           "#001207",
@@ -214,9 +214,9 @@
           "#ccfbe7"
         ]
       },
-      "glass-tutor-amber": {
+      "glass-local-model-amber": {
         "role": "agent",
-        "displayName": "Tutor Glass Amber",
+        "displayName": "Local Model Glass Amber",
         "canonical": "oklch(75.0% 0.167 50.5)",
         "tonalRamp": [
           "#1e0100",
@@ -390,6 +390,11 @@
         "name": "label",
         "value": "0 1px 2px rgba(14,21,38,.06), 0 4px 12px -4px rgba(14,21,38,.12)",
         "purpose": "Smaller lift for marble labels and the gate label."
+      },
+      {
+        "name": "liquid-glass",
+        "value": "inset 0 1px 0 rgba(255,255,255,.95), inset 1px 0 0 rgba(255,255,255,.55), inset 0 -1px 1px rgba(14,21,38,.04), 0 1px 2px rgba(14,21,38,.05), 0 22px 50px -20px rgba(14,21,38,.28)",
+        "purpose": "Project sidebar and its collapsed button only: lit top and left edges, deeper drop."
       }
     ],
     "motion": [
@@ -417,6 +422,16 @@
         "name": "reduced-motion",
         "value": "scene speed x0.2",
         "purpose": "Orbits and tether flow slow to 20%; finish flare skipped; panel slide removed; camera flights instant."
+      },
+      {
+        "name": "sidebar-slide",
+        "value": "0.35s, 24px, cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Sidebar enters and leaves; the collapsed button fades and scales from 0.9 over 0.2s."
+      },
+      {
+        "name": "view-inset",
+        "value": "exponential, rate 8/s",
+        "purpose": "Scene re-centres with a camera view offset and a zoom-out of 0.6 x inset/width while the sidebar is open; header left edge eases over 300ms. Instant under reduced motion."
       }
     ],
     "breakpoints": [
@@ -442,10 +457,10 @@
         "shellColour": "white lerp 30% to agent glass"
       },
       "ribbonStyles": {
-        "planner": "flame",
-        "frontend": "wave",
-        "backend": "stripes",
-        "tutor": "disk: narrow blue/red band, 0.36R wide, across clear glass",
+        "claude-code": "flame",
+        "codex": "wave",
+        "gemini": "stripes",
+        "local-model": "disk: narrow blue/red band, 0.36R wide, across clear glass",
         "hub": "rainbow"
       },
       "states": {
@@ -454,11 +469,29 @@
         "waiting": "full ribbon colour, no emissive, clear glass, orbit 12% ink; label carries status",
         "done": "full ribbon colour, no emissive, clear glass, orbit 16% ink"
       },
-      "tether": "dashed gate orange, dash 0.6 gap 0.45, 95% opacity, dashes flow toward the locked agent, bows around the hub",
-      "labels": "DOM pills reprojected each frame; overlapping pills nudged apart; gate tag takes the first clear spot on its tether at t = 0.5, 0.36, 0.64, 0.24, 0.76"
+      "tether": "dashed gate orange, dash 0.6 gap 0.45, 95% opacity, dashes flow toward the locked agent, bows around the hub; runs from the Local model (learn-gate check) to the locked agent",
+      "labels": "DOM pills reprojected each frame: agent name, access mode, status; overlapping pills nudged apart; gate tag takes the first clear spot on its tether at t = 0.5, 0.36, 0.64, 0.24, 0.76"
+    },
+    "materials": {
+      "liquid-glass": {
+        "background": "linear-gradient(160deg, rgba(255,255,255,.62), rgba(255,255,255,.34) 55%, rgba(255,255,255,.46))",
+        "backdropFilter": "blur(24px) saturate(1.8) brightness(1.04)",
+        "border": "1px solid rgba(255,255,255,.75)",
+        "sheen": "::before radial-gradient(120% 60% at 0% 0%, rgba(255,255,255,.7), transparent 55%), radial-gradient(80% 40% at 100% 100%, rgba(207,227,242,.35), transparent 60%)",
+        "reducedTransparency": "rgba(255,255,255,.96), no backdrop-filter",
+        "usage": "Project sidebar and its collapsed toggle only."
+      }
     }
   },
   "components": [
+    {
+      "name": "Project Sidebar",
+      "kind": "nav",
+      "refersTo": "sidebar",
+      "description": "Liquid-glass project list: the one glass surface in the chrome, at the user's request.",
+      "html": "<nav class=\"ds-side\"><div class=\"ds-side-top\"><span>Quorum</span></div><button class=\"ds-side-new\"><span class=\"ds-plus\"><svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"><path d=\"M8 3v10M3 8h10\"/></svg></span>New project</button><div class=\"ds-side-lab\">Projects</div><button class=\"ds-row ds-active\"><span class=\"ds-t\">Note-taking app</span><span class=\"ds-s\" style=\"color:#a3460a\">Your turn · 2m ago</span></button><button class=\"ds-row\"><span class=\"ds-t\">Physics lab report</span><span class=\"ds-s\" style=\"color:#13795b\">Done · Yesterday</span></button></nav>",
+      "css": ".ds-side { position: relative; isolation: isolate; display: flex; flex-direction: column; gap: 2px; width: 288px; padding: 12px; border-radius: 26px; color: #0e1526; font-family: Inter, system-ui, sans-serif; background: linear-gradient(160deg, rgba(255,255,255,.62), rgba(255,255,255,.34) 55%, rgba(255,255,255,.46)); -webkit-backdrop-filter: blur(24px) saturate(1.8) brightness(1.04); backdrop-filter: blur(24px) saturate(1.8) brightness(1.04); border: 1px solid rgba(255,255,255,.75); box-shadow: inset 0 1px 0 rgba(255,255,255,.95), inset 1px 0 0 rgba(255,255,255,.55), inset 0 -1px 1px rgba(14,21,38,.04), 0 1px 2px rgba(14,21,38,.05), 0 22px 50px -20px rgba(14,21,38,.28); } .ds-side::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: radial-gradient(120% 60% at 0% 0%, rgba(255,255,255,.7), rgba(255,255,255,0) 55%), radial-gradient(80% 40% at 100% 100%, rgba(207,227,242,.35), rgba(207,227,242,0) 60%); } .ds-side-top { padding: 4px 8px 8px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; } .ds-side-new { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: none; border-radius: 16px; background: rgba(255,255,255,.7); color: #0e1526; font: 500 15px Inter, system-ui, sans-serif; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 1px 2px rgba(14,21,38,.06); } .ds-side-new:hover { background: rgba(255,255,255,.9); } .ds-plus { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 9999px; background: #2156d9; color: #fff; } .ds-side-lab { margin-top: 12px; padding: 0 12px 4px; font-size: 12px; font-weight: 500; color: #4b5568; } .ds-row { display: flex; flex-direction: column; align-items: flex-start; padding: 10px 12px; border: none; border-radius: 16px; background: transparent; text-align: left; cursor: pointer; font-family: inherit; } .ds-row:hover { background: rgba(255,255,255,.45); } .ds-row:focus-visible, .ds-side-new:focus-visible { outline: 2px solid #2156d9; } .ds-active { background: rgba(255,255,255,.85); box-shadow: inset 0 1px 0 #fff, 0 1px 3px rgba(14,21,38,.08); } .ds-t { font-size: 14px; font-weight: 500; color: #0e1526; } .ds-s { margin-top: 2px; font-size: 12px; } @media (prefers-reduced-transparency: reduce) { .ds-side { background: rgba(255,255,255,.96); -webkit-backdrop-filter: none; backdrop-filter: none; } }"
+    },
     {
       "name": "Primary Button",
       "kind": "button",
@@ -495,8 +528,8 @@
       "name": "Marble Label",
       "kind": "chip",
       "refersTo": "marble-label",
-      "description": "White pill under each marble: agent colour dot, bold model, role, dim status.",
-      "html": "<button class=\"ds-label\"><i class=\"ds-dot\" style=\"background:#9b5cff\"></i><b>Gemini</b><span class=\"ds-role\">Frontend</span><span class=\"ds-sub\">· Locked</span></button>",
+      "description": "White pill under each marble: agent colour dot, bold agent name, access mode, dim status.",
+      "html": "<button class=\"ds-label\"><i class=\"ds-dot\" style=\"background:#9b5cff\"></i><b>Codex</b><span class=\"ds-role\">subscription</span><span class=\"ds-sub\">· Locked</span></button>",
       "css": ".ds-label { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; border: 1px solid rgba(14,21,38,.12); border-radius: 9999px; background: rgba(255,255,255,.9); color: #0e1526; font: 500 13px/1.4 Inter, system-ui, sans-serif; white-space: nowrap; cursor: pointer; box-shadow: 0 1px 2px rgba(14,21,38,.06), 0 4px 12px -4px rgba(14,21,38,.12); transition: background .15s; } .ds-label b { font-weight: 600; } .ds-dot { width: 8px; height: 8px; border-radius: 9999px; } .ds-role { color: rgba(14,21,38,.7); } .ds-sub { color: #4b5568; } .ds-label:hover { background: #fff; } .ds-label:focus-visible { outline: 2px solid #2156d9; outline-offset: 2px; }"
     },
     {
@@ -520,19 +553,19 @@
       "kind": "card",
       "refersTo": "panel",
       "description": "Right-hand white panel: headline with agent dot, action-blue meta line, progress, hairline stat rows.",
-      "html": "<aside class=\"ds-panel\"><h2 class=\"ds-h\"><i style=\"background:#3d8bff\"></i>Planner</h2><div class=\"ds-meta\">Runs on Claude</div><div class=\"ds-cap\">Progress · 67%</div><div class=\"ds-track\"><i style=\"width:67%\"></i></div><div class=\"ds-row\"><span>Status</span><b>Working</b></div><div class=\"ds-row\"><span>Est. tokens</span><b>4.2k</b></div></aside>",
+      "html": "<aside class=\"ds-panel\"><h2 class=\"ds-h\"><i style=\"background:#3d8bff\"></i>Claude Code</h2><div class=\"ds-meta\">Subscription</div><div class=\"ds-cap\">Progress · 67%</div><div class=\"ds-track\"><i style=\"width:67%\"></i></div><div class=\"ds-row\"><span>Status</span><b>Working</b></div><div class=\"ds-row\"><span>Est. tokens</span><b>4.2k</b></div></aside>",
       "css": ".ds-panel { width: 360px; padding: 24px; background: #fff; border: 1px solid rgba(14,21,38,.12); border-radius: 16px; box-shadow: 0 1px 2px rgba(14,21,38,.06), 0 12px 32px -12px rgba(14,21,38,.18); color: #0e1526; font-family: Inter, system-ui, sans-serif; } .ds-h { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 28px; font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; } .ds-h i { width: 14px; height: 14px; border-radius: 9999px; } .ds-meta { font-size: 14px; font-weight: 500; color: #2156d9; } .ds-cap { margin-top: 16px; font-size: 12px; color: #4b5568; font-variant-numeric: tabular-nums; } .ds-track { height: 6px; margin: 6px 0 14px; border-radius: 9999px; background: #eef1f5; overflow: hidden; } .ds-track i { display: block; height: 100%; border-radius: 9999px; background: #2156d9; } .ds-row { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid rgba(14,21,38,.12); font-size: 14px; } .ds-row span { color: #4b5568; } .ds-row b { font-weight: 500; font-variant-numeric: tabular-nums; }"
     }
   ],
   "narrative": {
     "northStar": "The Marble Studio",
-    "overview": "Quorum is a photographer's sweep with a handful of glass marbles set on it. A pale, cool, shadowless ground fades from white at the centre to soft grey at the edges, with a faint horizon band for the glass to refract. On it sit real-looking marbles: clear physical glass, each with a coloured ribbon suspended inside. The hub marble is clear and carries a rainbow ribbon, since every colour meets there. Agent marbles circle it on hairline orbits. Everything readable sits on solid white chrome laid over the scene: the header top-left, white pill labels under each marble, the request bar bottom-centre, and a detail panel on the right.\n\nThe marbles hold the colour and the chrome stays quiet. Interface colour is limited to one action blue, one learn-gate orange and one done green. Each has a deep ink for text and a pale wash for fills. The scene is tuned for a laptop mirrored to a projector in a bright room, so contrast stays high, type stays large and nothing depends on darkness. The world rejects the dark sci-fi \"AI dashboard\": no space, no starfield, no dark ground, and no shadows cast on the floor.",
+    "overview": "Quorum is a photographer's sweep with a handful of glass marbles set on it. A pale, cool, shadowless ground fades from white at the centre to soft grey at the edges, with a faint horizon band for the glass to refract. On it sit real-looking marbles: clear physical glass, each with a coloured ribbon suspended inside. The hub marble is clear and carries a rainbow ribbon, since every colour meets there. Agent marbles circle it on hairline orbits. Everything readable sits on solid white chrome laid over the scene: the header top-left, white pill labels under each marble, the request bar bottom-centre, and a detail panel on the right. The one exception is the project sidebar on the left, a sheet of liquid glass the user asked for, so the chrome echoes the marbles once.\n\nThe marbles hold the colour and the chrome stays quiet. Interface colour is limited to one action blue, one learn-gate orange and one done green. Each has a deep ink for text and a pale wash for fills. The scene is tuned for a laptop mirrored to a projector in a bright room, so contrast stays high, type stays large and nothing depends on darkness. The world rejects the dark sci-fi \"AI dashboard\": no space, no starfield, no dark ground, and no shadows cast on the floor.",
     "keyCharacteristics": [
       "Light studio sweep (white to studio ground to #DCE1E9), no cast shadows.",
       "Physical glass marbles: transmission 1, roughness 0.05, IOR 1.5, thickness 1.5, clearcoat 1, per-agent attenuation tint.",
       "Interiors are toy-marble ribbons (flame, wave, stripes, disk, rainbow) that stay still inside the glass while the marbles orbit.",
       "The glass stays clear in every state. Only a queued marble changes, with its ribbon paled toward white.",
-      "Solid white chrome with hairline borders and one soft card shadow. No blur, no frosting.",
+      "Solid white chrome with hairline borders and one soft card shadow. The project sidebar is the single liquid-glass exception.",
       "Inter throughout, tabular numerals for every count."
     ],
     "rules": [
@@ -543,7 +576,7 @@
       },
       {
         "name": "The Gate Owns Orange Rule",
-        "body": "Gate orange and its ink and wash appear only on things that belong to the learn gate: the lock, the tether, the gate banner and label, the concept check, and the Locked and Your-turn pills. The Tutor's amber glass is the one agent colour in that family, because the Tutor is the gate keeper.",
+        "body": "Gate orange and its ink and wash appear only on things that belong to the learn gate: the lock, the tether, the gate banner and label, the concept check, and the Locked and Your-turn pills. The Local model's amber glass is the one agent colour in that family, because the Local model runs the learn-gate check.",
         "section": "colors"
       },
       {
@@ -568,7 +601,7 @@
       },
       {
         "name": "The Solid Chrome Rule",
-        "body": "Glass belongs to the marbles. Interface surfaces are opaque white (labels at 90%) with no backdrop blur.",
+        "body": "Glass belongs to the marbles. Interface surfaces are opaque white (labels at 90%) with no backdrop blur. The one exception is the project sidebar and its collapsed button, which use liquid glass at the user's request. No other surface takes that material.",
         "section": "elevation"
       }
     ],
@@ -583,7 +616,7 @@
     "donts": [
       "**Don't** use a dark ground, a space scene or a starfield. The sweep stays light.",
       "**Don't** add cast or contact shadows under the marbles.",
-      "**Don't** frost or blur interface panels. Glass is for marbles only.",
+      "**Don't** frost or blur interface panels. Glass is for marbles, plus the one liquid-glass project sidebar.",
       "**Don't** use gate orange for anything that is not part of the learn gate.",
       "**Don't** add a second action colour. Blue is the only call to action.",
       "**Don't** spin the ribbon inside a marble. The marbles orbit while their interiors stay still.",

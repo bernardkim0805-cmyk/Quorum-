@@ -51,8 +51,8 @@ function QualityLine({ cell, bar }: { cell: QualityCell | undefined; bar: number
   if (!cell) return <span className="text-dim">No learned quality yet · bar {bar}</span>
   const s = cell.score.toFixed(1)
   if (cell.score > bar) return <span className="text-done-ink">Quality {s} clears bar {bar}</span>
-  if (cell.score === bar) return <span className="text-gate-ink">Quality {s} = bar {bar} · gets a pass/fail check</span>
-  return <span className="text-rose-700">Quality {s} below bar {bar}</span>
+  if (cell.score === bar) return <span className="text-ink">Quality {s} = bar {bar} · gets a pass/fail check</span>
+  return <span className="font-medium text-ink">Quality {s} below bar {bar}</span>
 }
 
 function QualityTable({ quality }: { quality: Partial<Record<StepType, QualityCell>> }) {
@@ -246,7 +246,7 @@ function Body({ d, onBack, isSample, gate, onPassGate, routing }: { d: Detail; o
       <div className="text-sm font-medium text-acc">{a.access ? ACCESS_LONG[a.access] : 'Not registered'}</div>
       <p className="mt-1 text-sm text-dim">{a.costSummary}</p>
       {a.needsConsent && (
-        <p className="mt-2 inline-flex rounded-full bg-gate-wash px-2.5 py-1 text-[12px] font-medium text-gate-ink">Paid per token · asks before spending</p>
+        <p className="mt-2 inline-flex rounded-full border border-line bg-ground px-2.5 py-1 text-[12px] font-medium text-ink">Paid per token · asks before spending</p>
       )}
       {isGateAgent && gate && <ConceptCheck gate={gate} onPass={onPassGate} />}
       <Progress value={a.progress} />
