@@ -1,4 +1,4 @@
-import type { AgentContract, OrchestrationPreferences, UserRequest } from '../../types.js'
+import type { AgentContract, OrchestrationPreferences, Preference, UserRequest } from '../../types.js'
 import type { OrchestrationAlgorithm } from '../algorithm/contracts.js'
 import type { VoiceTranscript } from './contracts.js'
 
@@ -30,6 +30,31 @@ export type VoicePreferenceResult =
   | { status: 'unchanged' | 'updated'; preferences: OrchestrationPreferences }
   | { status: 'invalid'; message: string }
 
+export interface VoiceOSToolSettings {
+  quality_percent?: number
+  preference?: string
+}
+
+const presets: readonly Preference[] = ['quality', 'balanced', 'efficiency', 'low_tokens']
+
+export function readVoiceOSPreferences(
+  settings: VoiceOSToolSettings,
+  current: OrchestrationPreferences,
+): VoicePreferenceResult {
+  const { quality_percent: qualityPercent, preference } = settings
+  if (qualityPercent !== undefined) {
+    if (!Number.isInteger(qualityPercent) || qualityPercent < 0 || qualityPercent > 100) {
+      return { status: 'invalid', message: 'quality_percent must be a whole number from 0 to 100.' }
+    }
+    return withQualityPercent(current, qualityPercent)
+  }
+  if (preference === undefined) return { status: 'unchanged', preferences: current }
+  const preset = presets.find(value => value === preference)
+  if (!preset) return { status: 'invalid', message: 'Unknown VoiceOS preference preset.' }
+  return { status: 'updated', preferences: { ...current, preference: preset, tradeoff: undefined } }
+}
+
+/** Parse an explicit setting in typed text. VoiceOS uses readVoiceOSPreferences. */
 export function applyVoicePreferences(
   transcript: VoiceTranscript,
   current: OrchestrationPreferences,
@@ -37,7 +62,10 @@ export function applyVoicePreferences(
   if (!transcript.isFinal) return { status: 'unchanged', preferences: current }
 
   const text = transcript.text.trim()
-  const weights = [...text.matchAll(weightPattern)]
+  const matches = [...text.matchAll(weightPattern)]
+  const weights = matches.filter(match =>
+    /^(?:\s+(?:of the project|for this task))?\s*(?:[.!?,;]|$|and\b)/i.test(text.slice(match.index + match[0].length)),
+  )
   const categories = new Set(weights.map(match => match[2].toLowerCase() === 'quality' ? 'quality' : 'efficiency'))
   const first = weights[0]
   const standaloneWeight = first?.index === 0 &&
@@ -66,6 +94,10 @@ export function applyVoicePreferences(
   }
 
   if (qualityPercent === undefined) return { status: 'unchanged', preferences: current }
+  return withQualityPercent(current, qualityPercent)
+}
+
+function withQualityPercent(current: OrchestrationPreferences, qualityPercent: number): VoicePreferenceResult {
   return {
     status: 'updated',
     preferences: {
@@ -82,14 +114,28 @@ export async function planVoiceRequest(
   agents: AgentContract[],
   algorithm: OrchestrationAlgorithm,
   taskText = transcript.text,
+  toolSettings: VoiceOSToolSettings = {},
 ) {
   if (!transcript.isFinal) return { status: 'waiting' } as const
-  const result = applyVoicePreferences(transcript, request.preferences)
+  return planHostRequest({ ...request, source: 'voice', text: taskText }, agents, algorithm, toolSettings)
+}
+
+export async function planHostRequest(
+  request: UserRequest,
+  agents: AgentContract[],
+  algorithm: OrchestrationAlgorithm,
+  toolSettings: VoiceOSToolSettings = {},
+) {
+  const result = request.source === 'voice'
+    ? readVoiceOSPreferences(toolSettings, request.preferences)
+    : request.source === 'text'
+      ? applyVoicePreferences({ text: request.text, isFinal: true, confidence: 1 }, request.preferences)
+      : { status: 'unchanged' as const, preferences: request.preferences }
   if (result.status === 'invalid') return result
 
   const { preferences } = result
   const plan = await algorithm.createPlan(
-    { ...request, source: 'voice', text: taskText, preferences },
+    { ...request, preferences },
     agents,
   )
   return {

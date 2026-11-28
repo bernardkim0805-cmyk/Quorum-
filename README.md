@@ -36,7 +36,7 @@ This checkout includes Justin's environment and guardrail work plus local integr
 
 ### Request and dispatch lifecycle
 
-1. VoiceOS captures a request and any approved selected context. Call [`planVoiceRequest`](src/features/voice/preferences.ts) with a final transcript, request defaults, connected agents, and the planner. For a preference-only utterance, use `applyVoicePreferences` and let the host save the result.
+1. VoiceOS captures a confirmed instruction and approved context. Pass the instruction and structured `quality_percent` or `preference` fields to [`prepareHostWorkSession`](src/features/environment/voice-session.ts), along with the host's algorithm and dispatcher. Typed requests use the same entry point and can extract explicit settings from the request text.
 2. The planner returns an `OrchestrationPlan` with stable request and work item IDs, assignments, estimated tokens, and optional `dependsOn` IDs. The CLI's [fallback planner](src/features/algorithm/planner.ts) routes a fixed list of steps. The merge should supply real task decomposition.
 3. The host opens a [work session](src/features/environment/session.ts) with the plan, trusted per-item policy, approved context, the dispatcher, and review controls. It runs dependencies serially and skips model calls for blocked, guidance-only, and locked items.
 4. For eligible items, [`prepareWorkItem`](src/features/environment/runtime.ts) builds separate system and user messages. Every user message starts with the same request brief. Transcript and selection text require approval, and file excerpts and upstream summaries are approved per item. The host binds a ready-to-use agent connection from Bernard's registration flow to dispatch.

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createAssignmentPlanner } from '../src/features/algorithm/planner.ts'
-import { prepareVoiceWorkSession } from '../src/features/environment/voice-session.ts'
-import { applyVoicePreferences, planVoiceRequest } from '../src/features/voice/preferences.ts'
+import { prepareHostWorkSession, prepareVoiceWorkSession } from '../src/features/environment/voice-session.ts'
+import { applyVoicePreferences, planVoiceRequest, readVoiceOSPreferences } from '../src/features/voice/preferences.ts'
 import type { UserRequest } from '../src/types.js'
 
 const preferences = { preference: 'balanced', maxParallelAgents: 1, tokenBudget: 200 } as const
@@ -11,7 +11,7 @@ const transcript = (text: string) => ({ text, isFinal: true, confidence: 1 })
 test('percentages in task text preserve preferences and the original task', async () => {
   const text = 'Refactor until we hit 100% quality on the lint report'
   const request: UserRequest = { id: 'x', text: '', source: 'voice', createdAt: '', preferences }
-  for (const instruction of [text, 'Use the lint report to get 100% quality']) {
+  for (const instruction of [text, 'Use the lint report to get 100% quality', 'Use 90% efficient caching']) {
     assert.deepEqual(applyVoicePreferences(transcript(instruction), preferences), { status: 'unchanged', preferences })
   }
   await planVoiceRequest(transcript(text), request, [], {
@@ -47,6 +47,8 @@ test('the planner displays a rounded quality percentage', async () => {
     { id: 'x', text: '', source: 'voice', createdAt: '', preferences },
     [],
     createAssignmentPlanner([], []),
+    undefined,
+    { quality_percent: 29 },
   )
   assert.equal(result.status, 'planned')
   if (result.status === 'planned') assert.match(result.plan.rationale, /using 29% quality/)
@@ -62,6 +64,7 @@ test('VoiceOS efficiency commands flow through the supplied algorithm to its ass
     const dispatched: string[] = []
     const result = await prepareVoiceWorkSession({
       transcript: transcript(spoken),
+      toolSettings: { quality_percent: 100 - efficiency, preference: 'balanced' },
       request: { id: 'voice', text, source: 'voice', createdAt: '', preferences },
       agents: [],
       algorithm: {
@@ -87,4 +90,31 @@ test('VoiceOS efficiency commands flow through the supplied algorithm to its ass
     await result.session.run()
     assert.deepEqual(dispatched, ['check-notes:reviewer', 'publish-draft:writer'])
   }
+})
+
+test('voice without tool fields keeps defaults while typed text uses the same host planner slot', async () => {
+  const text = 'Use 90% efficient'
+  for (const source of ['voice', 'text'] as const) {
+    const result = await prepareHostWorkSession({
+      request: { id: source, text, source, createdAt: '', preferences },
+      agents: [],
+      algorithm: {
+        async createPlan(request) {
+          assert.equal(request.text, text)
+          assert.deepEqual(request.preferences.tradeoff,
+            source === 'text' ? { qualityPercent: 10, tokenEfficiencyPercent: 90 } : undefined)
+          return { requestId: request.id, rationale: 'Placeholder algorithm result', workItems: [] }
+        },
+      },
+      context: {},
+      controls: { mode: 'workspace', reviewOutput: async () => true },
+      async dispatch() { throw new Error('An empty plan should not dispatch.') },
+    })
+    assert.equal(result.status, 'planned')
+    if (result.status === 'planned') assert.deepEqual(await result.session.run(), [])
+  }
+  assert.deepEqual(readVoiceOSPreferences({ preference: 'low_tokens' }, preferences), {
+    status: 'updated', preferences: { ...preferences, preference: 'low_tokens', tradeoff: undefined },
+  })
+  assert.equal(readVoiceOSPreferences({ quality_percent: 101 }, preferences).status, 'invalid')
 })

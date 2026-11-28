@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline/promises'
 import { stdin, stdout } from 'node:process'
 import { createAssignmentPlanner } from '../src/features/algorithm/planner.ts'
-import { prepareVoiceWorkSession } from '../src/features/environment/voice-session.ts'
+import { prepareHostWorkSession } from '../src/features/environment/voice-session.ts'
 
 const steps = [
   { id: 'setup', capability: 'setup', title: 'Scaffold the grade calculator', description: 'Draft an input/output contract.', dependsOn: [] },
@@ -76,10 +76,9 @@ async function dispatch({ itemId, agentId }) {
 const [spokenText, answer] = process.argv.slice(2)
 const text = spokenText ?? 'Help me build the grade calculator. 60% quality and 40% token efficiency.'
 try {
-  const result = await prepareVoiceWorkSession({
-    transcript: { text, confidence: 1, isFinal: true },
+  const result = await prepareHostWorkSession({
     request: {
-      id: 'grade-demo', text: 'Help me build the grade calculator.', source: 'voice', createdAt: new Date().toISOString(),
+      id: 'grade-demo', text, source: 'text', createdAt: new Date().toISOString(),
       preferences: { preference: 'balanced', maxParallelAgents: 1, tokenBudget: 600 },
     },
     agents,
@@ -97,7 +96,7 @@ try {
     },
   })
   if (result.status !== 'planned') throw new Error(result.message ?? 'Waiting for a final transcript.')
-  console.log('VoiceOS transcript:', text)
+  console.log('Demo instruction:', text)
   console.log(result.plan.rationale)
   for (const item of result.plan.workItems) console.log(`  ${item.title} → ${item.assignedAgentId}`)
   const { session } = result
