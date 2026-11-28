@@ -1,0 +1,14 @@
+{
+  "name": "quorum-contracts",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "download": "zip -r quorum-contracts.zip README.md package.json package-lock.json tsconfig.json src -x '**/.DS_Store'"
+  },
+  "devDependencies": {
+    "typescript": "latest"
+  }
+}
