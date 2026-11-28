@@ -5,8 +5,10 @@ import { Environment, Lightformer, OrbitControls } from '@react-three/drei'
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
+import LockIcon from './LockIcon'
 import { PROJECT_ID, type AgentBody, type MarbleTexture, type OrbState } from '@/lib/galaxy'
 import { bubblePositions, swirlGeometry } from '@/lib/marble'
+import { LOGO_FILES, initialsFor, logoKeyFor } from '@/lib/logos'
 import { HUB_NAME } from '@/lib/mock'
 
 type Registry = Map<string, { obj: THREE.Object3D; r: number }>
@@ -20,6 +22,8 @@ interface GalaxyProps {
   complete: boolean
   /** Pixels covered on the left (the project sidebar); the scene re-centres in the space that's left. */
   leftInset?: number
+  /** Night studio backdrop and light orbit lines. */
+  dark?: boolean
 }
 
 const HOME = new THREE.Vector3(0, 23, 43)
@@ -50,6 +54,7 @@ function Marble({
   onClick,
   bodyRef,
   flare,
+  logo,
 }: {
   radius: number
   glass: string
@@ -60,6 +65,8 @@ function Marble({
   onClick: (e: ThreeEvent<MouseEvent>) => void
   bodyRef?: MutableRefObject<THREE.Mesh | null>
   flare?: MutableRefObject<number>
+  /** Show the agent's logo inside the glass instead of a ribbon. */
+  logo?: { key: string; initials: string; colour: string }
 }) {
   const swirlMat = useRef<THREE.MeshStandardMaterial>(null)
   const shellMat = useRef<THREE.MeshPhysicalMaterial>(null)
@@ -83,10 +90,14 @@ function Marble({
 
   return (
     <group>
-      {/* the swirl stays still inside the glass */}
-      <mesh geometry={geo} raycast={() => null}>
-        <meshStandardMaterial ref={swirlMat} vertexColors side={THREE.DoubleSide} roughness={0.18} metalness={0} emissive="#ffffff" emissiveIntensity={0} />
-      </mesh>
+      {/* the swirl (or the agent's logo) stays still inside the glass */}
+      {logo ? (
+        <LogoBadge radius={radius} logo={logo} state={state} />
+      ) : (
+        <mesh geometry={geo} raycast={() => null}>
+          <meshStandardMaterial ref={swirlMat} vertexColors side={THREE.DoubleSide} roughness={0.18} metalness={0} emissive="#ffffff" emissiveIntensity={0} />
+        </mesh>
+      )}
       {bubbles.map((p, i) => (
         <mesh key={i} position={p} raycast={() => null}>
           <sphereGeometry args={[radius * (0.018 + (i % 3) * 0.008), 12, 12]} />
@@ -112,6 +123,89 @@ function Marble({
         />
       </mesh>
     </group>
+  )
+}
+
+/** Draws the agent's logo, or an initials badge in its colour, onto a square canvas. */
+function useLogoTexture(logo: { key: string; initials: string; colour: string }) {
+  return useMemo(() => {
+    const size = 512
+    const cv = document.createElement('canvas')
+    cv.width = cv.height = size
+    const g = cv.getContext('2d')!
+    const tex = new THREE.CanvasTexture(cv)
+    tex.colorSpace = THREE.SRGBColorSpace
+    tex.anisotropy = 8
+
+    const badge = () => {
+      g.clearRect(0, 0, size, size)
+      const base = new THREE.Color(logo.colour)
+      const deep = base.clone().multiplyScalar(0.62)
+      const grad = g.createLinearGradient(0, 0, size, size)
+      grad.addColorStop(0, `#${base.getHexString()}`)
+      grad.addColorStop(1, `#${deep.getHexString()}`)
+      g.fillStyle = grad
+      g.beginPath()
+      g.arc(size / 2, size / 2, size * 0.44, 0, Math.PI * 2)
+      g.fill()
+      g.strokeStyle = 'rgba(255,255,255,.55)'
+      g.lineWidth = 10
+      g.stroke()
+      g.fillStyle = '#ffffff'
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      const px = logo.initials.length >= 3 ? 150 : logo.initials.length === 2 ? 190 : 230
+      g.font = `600 ${px}px Inter, system-ui, sans-serif`
+      g.fillText(logo.initials, size / 2, size / 2 + px * 0.04)
+      tex.needsUpdate = true
+    }
+    badge()
+
+    // A listed brand file replaces the badge once it loads.
+    const src = LOGO_FILES[logo.key]
+    if (src) {
+      const img = new Image()
+      img.onload = () => {
+        g.clearRect(0, 0, size, size)
+        const s = Math.min(size / img.width, size / img.height) * 0.86
+        g.drawImage(img, (size - img.width * s) / 2, (size - img.height * s) / 2, img.width * s, img.height * s)
+        tex.needsUpdate = true
+      }
+      img.src = src
+    }
+    return tex
+  }, [logo.key, logo.initials, logo.colour])
+}
+
+/**
+ * The agent's logo floating inside the glass, always turned toward the viewer. Drawn as an opaque
+ * cut-out (alphaTest) so the glass refracts it like the ribbons.
+ */
+function LogoBadge({ radius, logo, state }: { radius: number; logo: { key: string; initials: string; colour: string }; state: OrbState }) {
+  const map = useLogoTexture(logo)
+  const mesh = useRef<THREE.Mesh>(null)
+  const mat = useRef<THREE.MeshBasicMaterial>(null)
+  const camera = useThree((s) => s.camera)
+  const parentQ = useMemo(() => new THREE.Quaternion(), [])
+  const pale = useMemo(() => new THREE.Color('#CDD3DC'), [])
+  useEffect(() => () => map.dispose(), [map])
+  useFrame((_, raw) => {
+    const m = mesh.current
+    if (m?.parent) {
+      // face the camera regardless of how the marble's parents are rotated
+      m.parent.getWorldQuaternion(parentQ).invert()
+      m.quaternion.copy(parentQ).multiply(camera.quaternion)
+    }
+    if (mat.current) {
+      const target = state === 'queued' ? pale : WHITE
+      mat.current.color.lerp(target, 1 - Math.exp(-Math.min(raw, 0.05) * 4))
+    }
+  })
+  return (
+    <mesh ref={mesh} raycast={() => null}>
+      <planeGeometry args={[radius * 1.15, radius * 1.15]} />
+      <meshBasicMaterial ref={mat} map={map} alphaTest={0.5} side={THREE.DoubleSide} toneMapped={false} />
+    </mesh>
   )
 }
 
@@ -145,7 +239,7 @@ function RimTint({ radius, color }: { radius: number; color: string }) {
   )
 }
 
-function OrbitRing({ radius, state }: { radius: number; state: OrbState }) {
+function OrbitRing({ radius, state, dark }: { radius: number; state: OrbState; dark: boolean }) {
   const line = useMemo(() => {
     const pts: THREE.Vector3[] = []
     for (let i = 0; i <= 256; i++) {
@@ -156,6 +250,9 @@ function OrbitRing({ radius, state }: { radius: number; state: OrbState }) {
     const m = new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.12 })
     return new THREE.Line(g, m)
   }, [radius])
+  useEffect(() => {
+    ;(line.material as THREE.LineBasicMaterial).color.set(dark ? '#E9EDF4' : INK)
+  }, [line, dark])
   useFrame((_, raw) => {
     const m = line.material as THREE.LineBasicMaterial
     const target = state === 'queued' ? 0.07 : state === 'done' ? 0.16 : 0.12
@@ -165,24 +262,25 @@ function OrbitRing({ radius, state }: { radius: number; state: OrbState }) {
 }
 
 /** The studio sweep: white at the centre fading to pale cool grey, with a soft horizon band the glass can refract. */
-function StudioSweep() {
+function StudioSweep({ dark }: { dark: boolean }) {
   const scene = useThree((s) => s.scene)
   useEffect(() => {
+    const [c0, c1, c2, hz] = dark ? ['#232A38', '#121620', '#07090D', '60,70,90'] : ['#FFFFFF', '#EEF1F5', '#DCE1E9', '201,209,221']
     const cv = document.createElement('canvas')
     cv.width = 1024
     cv.height = 1024
     const g = cv.getContext('2d')!
     const gr = g.createRadialGradient(512, 430, 0, 512, 430, 760)
-    gr.addColorStop(0, '#FFFFFF')
-    gr.addColorStop(0.55, '#EEF1F5')
-    gr.addColorStop(1, '#DCE1E9')
+    gr.addColorStop(0, c0)
+    gr.addColorStop(0.55, c1)
+    gr.addColorStop(1, c2)
     g.fillStyle = gr
     g.fillRect(0, 0, 1024, 1024)
     // a faint horizon where the sweep would curve into the floor
     const band = g.createLinearGradient(0, 600, 0, 760)
-    band.addColorStop(0, 'rgba(201,209,221,0)')
-    band.addColorStop(0.5, 'rgba(201,209,221,.35)')
-    band.addColorStop(1, 'rgba(201,209,221,0)')
+    band.addColorStop(0, `rgba(${hz},0)`)
+    band.addColorStop(0.5, `rgba(${hz},.35)`)
+    band.addColorStop(1, `rgba(${hz},0)`)
     g.fillStyle = band
     g.fillRect(0, 600, 1024, 160)
     const tex = new THREE.CanvasTexture(cv)
@@ -193,7 +291,7 @@ function StudioSweep() {
       scene.background = prev
       tex.dispose()
     }
-  }, [scene])
+  }, [scene, dark])
   return null
 }
 
@@ -246,7 +344,7 @@ function Project({ registry, onFocus, slow, complete, reduceMotion }: { registry
   )
 }
 
-function Agent({ a, focused, registry, onFocus, slow }: { a: AgentBody; focused: boolean; registry: MutableRefObject<Registry>; onFocus: (id: string) => void; slow: number }) {
+function Agent({ a, focused, registry, onFocus, slow, dark }: { a: AgentBody; focused: boolean; registry: MutableRefObject<Registry>; onFocus: (id: string) => void; slow: number; dark: boolean }) {
   const pivot = useRef<THREE.Group>(null)
   const holder = useRef<THREE.Group>(null)
 
@@ -262,10 +360,19 @@ function Agent({ a, focused, registry, onFocus, slow }: { a: AgentBody; focused:
 
   return (
     <>
-      <OrbitRing radius={a.orbit} state={a.orb} />
+      <OrbitRing radius={a.orbit} state={a.orb} dark={dark} />
       <group ref={pivot} rotation={[0, a.phase, 0]}>
         <group ref={holder} position={[a.orbit, 0, 0]}>
-          <Marble radius={a.radius} glass={a.c2} style={a.texture} seed={a.id} state={a.orb} slow={slow} onClick={clickGuard(() => onFocus(a.id))} />
+          <Marble
+            radius={a.radius}
+            glass={a.c2}
+            style={a.texture}
+            seed={a.id}
+            state={a.orb}
+            slow={slow}
+            onClick={clickGuard(() => onFocus(a.id))}
+            logo={{ key: logoKeyFor(a.id), initials: initialsFor(a.name), colour: a.c2 }}
+          />
         </group>
       </group>
     </>
@@ -363,6 +470,36 @@ function ViewInset({ inset, reduceMotion }: { inset: number; reduceMotion: boole
   return null
 }
 
+/** Done or still working, right on the marble's name. */
+function StatusChip({ status }: { status: string }) {
+  const done = status === 'Done'
+  const working = status === 'Working' || /^\d+%$/.test(status) || status === 'Planning'
+  const locked = status === 'Locked'
+  const broken = status === "Can't connect"
+  const tone = broken
+    ? 'bg-error-wash text-error'
+    : done
+      ? 'bg-done-wash text-done-ink'
+      : working
+        ? 'bg-acc-wash text-acc'
+        : locked
+          ? 'bg-gate-wash text-gate-ink'
+          : 'bg-ground text-dim'
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${tone}`}>
+      {done && (
+        <svg viewBox="0 0 12 12" aria-hidden="true" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2.5 6.2 5 8.5l4.5-5" />
+        </svg>
+      )}
+      {working && <i className="size-1.5 rounded-full bg-current motion-safe:animate-pulse" aria-hidden="true" />}
+      {locked && <LockIcon className="size-2.5" />}
+      {broken && <i className="size-1.5 rounded-full bg-current" aria-hidden="true" />}
+      {status === 'Working' ? 'Working' : status}
+    </span>
+  )
+}
+
 type LabelEls = MutableRefObject<Map<string, HTMLButtonElement>>
 
 /**
@@ -409,7 +546,7 @@ function LabelSync({ registry, labels, focusedId }: { registry: MutableRefObject
   return null
 }
 
-export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, projectStatus, complete, leftInset = 0 }: GalaxyProps) {
+export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, projectStatus, complete, leftInset = 0, dark = false }: GalaxyProps) {
   const registry = useRef<Registry>(new Map())
   const labels = useRef(new Map<string, HTMLButtonElement>())
   const slow = reduceMotion ? 0.2 : 1
@@ -418,8 +555,8 @@ export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, proje
     else labels.current.delete(id)
   }
   const items = [
-    { id: PROJECT_ID, name: HUB_NAME, role: 'hub', sub: projectStatus, colour: HUB_DOT },
-    ...agents.map((a) => ({ id: a.id, name: a.name, role: a.accessShort, sub: a.status, colour: a.c2 })),
+    { id: PROJECT_ID, name: HUB_NAME, sub: projectStatus, colour: HUB_DOT },
+    ...agents.map((a) => ({ id: a.id, name: a.name, sub: a.status, colour: a.c2 })),
   ]
 
   return (
@@ -431,7 +568,7 @@ export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, proje
         gl={{ antialias: true, toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1 }}
         aria-label={`Agent marbles: the centre marble is ${HUB_NAME}, each orbiting marble is an AI agent`}
       >
-        <StudioSweep />
+        <StudioSweep dark={dark} />
         <Environment files="/hdri/studio_small_03_1k.hdr" background={false}>
           {/* rectangular softboxes: the square studio highlights in the glass */}
           <Lightformer form="rect" intensity={3} position={[-6, 9, 8]} rotation={[-Math.PI / 4, -0.5, 0]} scale={[7, 5, 1]} />
@@ -439,7 +576,7 @@ export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, proje
         </Environment>
         <Project registry={registry} onFocus={onFocus} slow={slow} complete={complete} reduceMotion={reduceMotion} />
         {agents.map((a) => (
-          <Agent key={a.id} a={a} focused={focusedId === a.id} registry={registry} onFocus={onFocus} slow={slow} />
+          <Agent key={a.id} a={a} focused={focusedId === a.id} registry={registry} onFocus={onFocus} slow={slow} dark={dark} />
         ))}
         <CameraRig registry={registry} focusedId={focusedId} reduceMotion={reduceMotion} />
         <LabelSync registry={registry} labels={labels} focusedId={focusedId} />
@@ -452,14 +589,13 @@ export default function Galaxy({ agents, focusedId, onFocus, reduceMotion, proje
             ref={labelRef(l.id)}
             type="button"
             onClick={() => onFocus(l.id)}
-            aria-label={`${l.name}, ${l.role}, ${l.sub}. Open details`}
+            aria-label={`${l.name}, ${l.sub}. Open details`}
             style={{ display: 'none' }}
             className="pointer-events-auto absolute left-0 top-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface/90 py-1 pl-2 pr-2.5 text-[13px] font-medium text-ink shadow-[0_1px_2px_rgba(14,21,38,.06),0_4px_12px_-4px_rgba(14,21,38,.12)] transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
           >
             <i className="size-2 rounded-full" style={{ background: l.colour }} aria-hidden="true" />
             <b className="font-semibold">{l.name}</b>
-            {l.role !== 'hub' && <span className="text-ink/70">{l.role}</span>}
-            <span className="text-dim">· {l.sub}</span>
+            <StatusChip status={l.sub} />
           </button>
         ))}
       </div>

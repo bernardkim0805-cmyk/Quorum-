@@ -246,7 +246,25 @@ interface Routing {
   apiSpendUsd: number
 }
 
-function Body({ d, onBack, isSample, guard, onAnswer, routing }: { d: Detail; onBack: () => void; isSample: boolean; guard: Guardrails; onAnswer: (itemId: string, optionId: string) => void; routing: Routing }) {
+function Body({
+  d,
+  onBack,
+  isSample,
+  guard,
+  onAnswer,
+  routing,
+  connectionProblem,
+  onReconnect,
+}: {
+  d: Detail
+  onBack: () => void
+  isSample: boolean
+  guard: Guardrails
+  onAnswer: (itemId: string, optionId: string) => void
+  routing: Routing
+  connectionProblem?: string
+  onReconnect: (agentId: string) => void
+}) {
   const heading = useRef<HTMLHeadingElement>(null)
   const key = d.kind === 'project' ? 'project' : d.agent.id
   useEffect(() => {
@@ -291,6 +309,22 @@ function Body({ d, onBack, isSample, guard, onAnswer, routing }: { d: Detail; on
         {a.name}
       </h2>
       <div className="text-sm font-medium text-acc">{a.access ? ACCESS_LONG[a.access] : 'Not registered'}</div>
+      {a.status === "Can't connect" && (
+        <div role="alert" className="mt-3 rounded-2xl border border-error/25 bg-error-wash p-3.5 text-sm">
+          <p className="flex items-center gap-1.5 font-semibold text-error">
+            <i className="size-2 rounded-full bg-current" aria-hidden="true" />
+            Can’t connect
+          </p>
+          <p className="mt-1 text-ink">{connectionProblem ?? 'Quorum can’t reach this AI right now.'} Its work is paused.</p>
+          <button
+            type="button"
+            onClick={() => onReconnect(a.id)}
+            className="mt-2.5 min-h-10 cursor-pointer rounded-xl bg-ink px-3.5 text-[13px] font-semibold text-surface transition hover:brightness-125 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
+          >
+            Reconnect
+          </button>
+        </div>
+      )}
       <p className="mt-1 text-sm text-dim">{a.costSummary}</p>
       {a.needsConsent && (
         <p className="mt-2 inline-flex rounded-full border border-line bg-ground px-2.5 py-1 text-[12px] font-medium text-ink">Paid per token · asks before spending</p>
@@ -338,12 +372,16 @@ export default function DetailPanel({
   guard,
   onAnswer,
   routing,
+  connectionProblem,
+  onReconnect,
 }: {
   detail: Detail | null
   onBack: () => void
   isSample: boolean
   guard: Guardrails
   onAnswer: (itemId: string, optionId: string) => void
+  connectionProblem?: string
+  onReconnect: (agentId: string) => void
   routing: Routing
 }) {
   const reduce = useReducedMotion()
@@ -361,7 +399,7 @@ export default function DetailPanel({
             max-sm:inset-x-2.5 max-sm:bottom-2.5 max-sm:max-h-[55%]
             sm:right-5 sm:top-5 sm:max-h-[calc(100%-40px)] sm:w-[360px]"
         >
-          <Body d={detail} onBack={onBack} isSample={isSample} guard={guard} onAnswer={onAnswer} routing={routing} />
+          <Body d={detail} onBack={onBack} isSample={isSample} guard={guard} onAnswer={onAnswer} routing={routing} connectionProblem={connectionProblem} onReconnect={onReconnect} />
         </motion.aside>
       )}
     </AnimatePresence>

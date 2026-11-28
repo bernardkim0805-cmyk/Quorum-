@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import type { Preference } from '../../../../types'
 import type { UIRequestInput } from '../../contracts'
 
@@ -11,10 +11,25 @@ const PREFS: Array<{ value: Preference; label: string }> = [
   { value: 'low_tokens', label: 'Cheap' },
 ]
 
-export default function RequestBar({ onSubmit, busy, leftInset = 0 }: { onSubmit: (input: UIRequestInput) => Promise<unknown>; busy: boolean; leftInset?: number }) {
+export default function RequestBar({
+  onSubmit,
+  busy,
+  leftInset = 0,
+  defaultPreference = 'balanced',
+  defaultMaxAgents = 4,
+}: {
+  onSubmit: (input: UIRequestInput) => Promise<unknown>
+  busy: boolean
+  leftInset?: number
+  defaultPreference?: Preference
+  defaultMaxAgents?: number
+}) {
   const [text, setText] = useState('')
-  const [preference, setPreference] = useState<Preference>('balanced')
-  const [maxParallelAgents, setMax] = useState(4)
+  const [preference, setPreference] = useState<Preference>(defaultPreference)
+  const [maxParallelAgents, setMax] = useState(defaultMaxAgents)
+  // Follow the defaults from Settings when they change.
+  useEffect(() => setPreference(defaultPreference), [defaultPreference])
+  useEffect(() => setMax(defaultMaxAgents), [defaultMaxAgents])
 
   async function submit(e: FormEvent) {
     e.preventDefault()

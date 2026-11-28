@@ -6,13 +6,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { OrchestrationPlan, UserRequest } from '../../../../types'
 import type { UIOrchestrationView, UIRequestInput } from '../../contracts'
 import { createUIIntegration } from '../../integration'
-import { AGENTS, SAMPLE_FILES, SAMPLE_PROJECTS, startMockOrchestrator, startProjectRun, type MockRun, type ProjectFile } from '@/lib/mock'
+import { agentDirectory, SAMPLE_FILES, SAMPLE_PROJECTS, startMockOrchestrator, startProjectRun, type MockRun, type ProjectFile } from '@/lib/mock'
 import { PROJECT_ID, buildAgentBodies, colourFor, isSettled, progressOf, titleFor } from '@/lib/galaxy'
 import { NO_GUARDRAILS, checkQuiz, type Guardrails } from '@/lib/justin'
-import { REGISTRATIONS, presetFor, requiresConsent, type StepMeta } from '@/lib/bernard'
+import { CONNECTION_PROBLEMS, CONNECT_OPTIONS, REGISTRATIONS, connectAgent, displayName, presetFor, requiresConsent, type AccessMode, type ConnectOption, type StepMeta } from '@/lib/bernard'
 import DetailPanel, { type Detail } from './DetailPanel'
 import RequestBar from './RequestBar'
 import Sidebar, { type ProjectSummary } from './Sidebar'
+import ConnectPanel from './ConnectPanel'
+import SettingsDialog from './SettingsDialog'
+import { useSettings } from '@/lib/settings'
 
 // WebGL only runs in the browser.
 const Galaxy = dynamic(() => import('./Galaxy'), {
@@ -75,11 +78,19 @@ export default function QuorumApp() {
   const [activeId, setActiveId] = useState<string>(SEEDED[0].id)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [files, setFiles] = useState<Record<string, ProjectFile[]>>(SAMPLE_FILES)
+  const [connectOpen, setConnectOpen] = useState(false)
+  const [connectKey, setConnectKey] = useState<string | null>(null)
+  // Bumped whenever an AI is connected, so everything reading the registry re-renders.
+  const [registryVersion, setRegistryVersion] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const [explored, setExplored] = useState(false)
   const runs = useRef(new Map<string, MockRun>())
-  const reduceMotion = useReducedMotion()
+  const systemReduceMotion = useReducedMotion()
+  const { settings, update: updateSettings, dark } = useSettings()
+  const reduceMotion = systemReduceMotion || settings.reduceMotion
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
 
   const update = useCallback((id: string, patch: Partial<Project>) => {
     setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p)))
@@ -189,6 +200,35 @@ export default function QuorumApp() {
     document.getElementById('req')?.focus()
   }, [])
 
+  // When a project you're not looking at finishes, say so (if Settings allow it).
+  const doneBefore = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const done = new Set(summaries.filter((p) => p.tone === 'done').map((p) => p.id))
+    const before = doneBefore.current
+    doneBefore.current = done
+    if (!before || !settings.notifyWhenDone) return
+    const finished = summaries.find((p) => done.has(p.id) && !before.has(p.id) && p.id !== activeId)
+    if (finished) setNotice(`${finished.title} is done.`)
+  }, [summaries, settings.notifyWhenDone, activeId])
+
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setNotice(null), 5000)
+    return () => clearTimeout(t)
+  }, [notice])
+
+  // Cmd/Ctrl+, opens Settings.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+        e.preventDefault()
+        setSettingsOpen(true)
+      }
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
+
   // Cmd/Ctrl+B shows or hides the project list, like most editors.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -201,7 +241,26 @@ export default function QuorumApp() {
     return () => removeEventListener('keydown', onKey)
   }, [])
 
-  const agents = useMemo(() => buildAgentBodies(plan, AGENTS, guard), [plan, guard])
+  const directory = useMemo(() => agentDirectory(), [registryVersion]) // eslint-disable-line react-hooks/exhaustive-deps
+  const agents = useMemo(() => buildAgentBodies(plan, directory, guard), [plan, directory, guard])
+
+  const connect = useCallback((option: ConnectOption, mode: AccessMode, localModel?: string) => {
+    const record = connectAgent(option, mode, localModel)
+    setRegistryVersion((v) => v + 1)
+    return displayName(record)
+  }, [])
+
+  const openConnect = useCallback((agentId?: string) => {
+    const reg = agentId ? REGISTRATIONS[agentId] : undefined
+    const key = reg
+      ? reg.provider === 'local-model'
+        ? 'local'
+        : (CONNECT_OPTIONS.find((o) => o.provider === reg.provider && (o.model ? o.model === reg.model : true))?.key ?? null)
+      : null
+    setFocusedId(null)
+    setConnectKey(key)
+    setConnectOpen(true)
+  }, [])
   const isSample = active.example
   const title = active.title
   const items = plan?.workItems ?? []
@@ -209,6 +268,7 @@ export default function QuorumApp() {
 
   const focus = useCallback((id: string | null) => {
     setFocusedId(id)
+    if (id) setConnectOpen(false)
     if (id) setExplored(true)
   }, [])
 
@@ -218,7 +278,11 @@ export default function QuorumApp() {
   }, [agents, focusedId])
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setFocusedId(null)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setFocusedId(null)
+      setConnectOpen(false)
+    }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [])
@@ -249,7 +313,7 @@ export default function QuorumApp() {
   const projectStatus = !plan ? 'Planning' : complete ? 'Done' : `${progressOf(items)}%`
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={settings.reduceMotion ? 'always' : 'user'}>
       <main>
         <Sidebar
           open={sidebarOpen}
@@ -261,28 +325,37 @@ export default function QuorumApp() {
           files={files[activeId] ?? []}
           onAddFiles={addFiles}
           onRemoveFile={removeFile}
+          onOpenSettings={() => setSettingsOpen(true)}
         />
 
         {/* No visible title: the sidebar names the project. Screen readers still get one. */}
         <h1 className="sr-only">{title}</h1>
 
-        <RequestBar onSubmit={submit} busy={!plan} leftInset={sidebarOpen ? 300 : 0} />
+        <RequestBar
+          onSubmit={submit}
+          busy={!plan}
+          leftInset={sidebarOpen ? 300 : 0}
+          defaultPreference={settings.defaultPreference}
+          defaultMaxAgents={settings.defaultMaxAgents}
+        />
+
+        <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} settings={settings} onChange={updateSettings} />
 
         <AnimatePresence>
-          {(error || !explored) && (
+          {(error || notice || !explored) && (
             <motion.div
-              key={error ? 'error' : 'hint'}
-              role={error ? 'alert' : undefined}
+              key={error ? 'error' : notice ? `notice-${notice}` : 'hint'}
+              role={error ? 'alert' : notice ? 'status' : undefined}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
               transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
               style={{ left: `calc(50% + ${sidebarOpen ? 150 : 0}px)` }}
               className={`pointer-events-none fixed bottom-[86px] z-20 -translate-x-1/2 whitespace-nowrap rounded-full border px-3.5 py-2 text-[13px] ${
-                error ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-line bg-surface text-dim shadow-card'
+                error ? 'border-error/30 bg-error-wash text-error' : notice ? 'border-done-ink/25 bg-done-wash text-done-ink shadow-card' : 'border-line bg-surface text-dim shadow-card'
               }`}
             >
-              {error ?? 'Drag to rotate · scroll to zoom · click a marble'}
+              {error ?? notice ?? 'Drag to rotate · scroll to zoom · click a marble'}
             </motion.div>
           )}
         </AnimatePresence>
@@ -295,9 +368,36 @@ export default function QuorumApp() {
           projectStatus={projectStatus}
           complete={complete}
           leftInset={sidebarOpen ? 300 : 0}
+          dark={dark}
         />
 
-        <DetailPanel detail={detail} onBack={() => setFocusedId(null)} isSample={isSample} guard={guard} onAnswer={answerQuiz} routing={routing} />
+        <AnimatePresence>
+          {!detail && !connectOpen && (
+            <motion.button
+              key="connect-btn"
+              type="button"
+              onClick={() => openConnect()}
+              aria-label="Connect an AI"
+              title="Connect an AI"
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="liquid-glass fixed right-5 top-5 z-30 flex h-11 cursor-pointer items-center gap-2 rounded-full pl-3 pr-4 text-[14px] font-medium text-ink transition-transform hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
+            >
+              <span className="grid size-6 place-items-center rounded-full bg-acc text-surface">
+                <svg viewBox="0 0 16 16" aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                  <path d="M8 3v10M3 8h10" />
+                </svg>
+              </span>
+              Connect an AI
+            </motion.button>
+          )}
+        </AnimatePresence>
+
+        <ConnectPanel open={connectOpen} initialKey={connectKey} onClose={() => setConnectOpen(false)} onConnect={connect} version={registryVersion} />
+
+        <DetailPanel detail={detail} onBack={() => setFocusedId(null)} isSample={isSample} guard={guard} onAnswer={answerQuiz} routing={routing} connectionProblem={detail?.kind === 'agent' ? CONNECTION_PROBLEMS.get(detail.agent.id) : undefined} onReconnect={openConnect} />
       </main>
     </MotionConfig>
   )

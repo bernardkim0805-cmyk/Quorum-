@@ -3,7 +3,7 @@
 // Swap `startMockOrchestrator` for the real orchestration feature once it lands.
 import type { AgentContract, OrchestrationPlan, UserRequest, WorkItem } from '../../../../types'
 import type { UIOrchestrationView } from '../../contracts'
-import { QUALITY, REGISTERED, displayName, type StepMeta } from './bernard'
+import { CONNECTION_PROBLEMS, QUALITY, REGISTERED, displayName, type StepMeta } from './bernard'
 import { NO_GUARDRAILS, decisionFor, type Guardrails } from './justin'
 
 /**
@@ -11,12 +11,14 @@ import { NO_GUARDRAILS, decisionFor, type Guardrails } from './justin'
  * Built from whatever is registered (see REGISTERED in ./bernard), so each agent is named
  * after its model, and anything registered can take any part of the work.
  */
-export const AGENTS: AgentContract[] = REGISTERED.map((a) => ({
-  id: a.agentId,
-  name: displayName(a),
-  capabilities: Object.keys(QUALITY[a.agentId] ?? {}),
-  status: 'connected',
-}))
+export function agentDirectory(): AgentContract[] {
+  return REGISTERED.map((a) => ({
+    id: a.agentId,
+    name: displayName(a),
+    capabilities: Object.keys(QUALITY[a.agentId] ?? {}),
+    status: CONNECTION_PROBLEMS.has(a.agentId) ? 'offline' : 'connected',
+  }))
+}
 
 /** The centre marble: VoiceOS holds the shared context every agent reads and writes. */
 export const HUB_NAME = 'VoiceOS'
@@ -49,7 +51,9 @@ function run(request: UserRequest, view: UIOrchestrationView, start: WorkItem[],
   let items = start
   const unlocked = new Set(guard.passed)
   const plan = (): OrchestrationPlan => ({ requestId: request.id, rationale, workItems: items })
-  const held = (w: WorkItem) => decisionFor({ ...guard, passed: [...unlocked] }, w.id) !== 'allowed'
+  // Held by the guardrails, or its agent can't be reached right now (it resumes once reconnected).
+  const held = (w: WorkItem) =>
+    decisionFor({ ...guard, passed: [...unlocked] }, w.id) !== 'allowed' || CONNECTION_PROBLEMS.has(w.assignedAgentId)
 
   const first = setTimeout(() => view.renderPlan(plan()), firstDelay)
   const tick = setInterval(() => {

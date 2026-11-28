@@ -143,3 +143,60 @@ export function qualityBar(stepType: StepType, difficulty: number, preset: Routi
 }
 
 export const formatUsd = (n: number) => (n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`)
+
+// ---------- connecting an AI (bernard/claude registration flow, simplified for the demo) ----------
+
+/**
+ * Agents that are registered but can't be reached right now, with a short, safe reason.
+ * Mirrors registration.ts RuntimeProblem: the agent is paused, never switched silently.
+ */
+export const CONNECTION_PROBLEMS = new Map<string, string>([
+  ['gemini', 'Gemini rejected the API key. Connect it again with a new key.'],
+])
+
+export interface ConnectOption {
+  key: string
+  label: string
+  provider: AgentProvider
+  /** Fixed model name for API providers; local models ask for one. */
+  model?: string
+  modes: AccessMode[]
+}
+
+/** What the Connect an AI panel offers. Order: the brains first, then free local. */
+export const CONNECT_OPTIONS: ConnectOption[] = [
+  { key: 'claude', label: 'Claude', provider: 'claude', modes: ['cli-subscription', 'api-key'] },
+  { key: 'codex', label: 'Codex', provider: 'codex', modes: ['cli-free', 'cli-subscription', 'api-key'] },
+  { key: 'gemini', label: 'Gemini', provider: 'custom-api', model: 'Gemini', modes: ['api-key'] },
+  { key: 'gpt', label: 'GPT', provider: 'custom-api', model: 'GPT', modes: ['api-key'] },
+  { key: 'local', label: 'Local model', provider: 'local-model', modes: ['local-model'] },
+]
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+/**
+ * Registers (or re-registers) an agent and clears any connection problem.
+ * The real flow hands the key to bernard/claude's registration, which keeps it in .env.local;
+ * this demo never stores the key, it only records the non-secret settings.
+ */
+export function connectAgent(option: ConnectOption, mode: AccessMode, localModel?: string): RegisteredAgent {
+  const model = option.provider === 'local-model' ? localModel?.trim() || 'llama3.2' : option.model
+  const existing = REGISTERED.find((a) =>
+    a.provider === option.provider && (option.provider === 'claude' || option.provider === 'codex' ? true : a.model === model),
+  )
+  const agentId = existing?.agentId ?? (option.provider === 'local-model' ? `local-${slug(model!)}` : option.key)
+  const record: RegisteredAgent = {
+    agentId,
+    provider: option.provider,
+    mode,
+    planConfirmed: mode !== 'cli-free',
+    registeredAt: new Date().toISOString(),
+    ...(model ? { model } : {}),
+  }
+  const at = REGISTERED.findIndex((a) => a.agentId === agentId)
+  if (at >= 0) REGISTERED[at] = record
+  else REGISTERED.push(record)
+  REGISTRATIONS[agentId] = record
+  CONNECTION_PROBLEMS.delete(agentId)
+  return record
+}

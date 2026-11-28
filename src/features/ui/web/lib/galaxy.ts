@@ -2,7 +2,7 @@ import type { AgentContract, OrchestrationPlan, UserRequest, WorkItem } from '..
 import { decisionFor, type Guardrails } from './justin'
 import { ACCESS_SHORT, COST, QUALITY, REGISTERED, REGISTRATIONS, requiresConsent, type AccessMode, type AgentProvider, type QualityCell, type StepType } from './bernard'
 
-export type AgentStatus = 'Done' | 'Working' | 'Queued' | 'Offline' | 'Hint only' | 'Locked'
+export type AgentStatus = 'Done' | 'Working' | 'Queued' | "Can't connect" | 'Hint only' | 'Locked'
 export type OrbState = 'queued' | 'working' | 'done' | 'waiting'
 export type MarbleTexture = 'flame' | 'wave' | 'stripes' | 'disk' | 'rainbow'
 
@@ -78,7 +78,7 @@ export const isSettled = (w: WorkItem, g: Guardrails) => {
 }
 
 function statusOf(agent: AgentContract | undefined, items: WorkItem[], g: Guardrails): [AgentStatus, OrbState] {
-  if (agent?.status === 'offline') return ['Offline', 'queued']
+  if (agent?.status === 'offline' && items.some((w) => w.status !== 'done')) return ["Can't connect", 'queued']
   if (items.length && items.every((w) => w.status === 'done')) return ['Done', 'done']
   if (items.some((w) => w.status === 'running')) return ['Working', 'working']
   const open = items.filter((w) => w.status !== 'done')

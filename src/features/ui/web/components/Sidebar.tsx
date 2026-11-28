@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ProjectFile } from '@/lib/mock'
+import { ACCOUNT } from '@/lib/settings'
 import LockIcon from './LockIcon'
 
 export interface ProjectSummary {
@@ -101,6 +102,7 @@ export default function Sidebar({
   files,
   onAddFiles,
   onRemoveFile,
+  onOpenSettings,
 }: {
   open: boolean
   onToggle: () => void
@@ -112,6 +114,7 @@ export default function Sidebar({
   files: ProjectFile[]
   onAddFiles: (files: FileList) => void
   onRemoveFile: (refId: string) => void
+  onOpenSettings: () => void
 }) {
   const [query, setQuery] = useState('')
   const picker = useRef<HTMLInputElement>(null)
@@ -166,7 +169,7 @@ export default function Sidebar({
                 onClick={onToggle}
                 aria-label="Hide projects"
                 aria-expanded
-                className="grid size-9 cursor-pointer place-items-center rounded-xl text-dim transition-colors hover:bg-white/60 hover:text-ink focus-visible:outline-2 focus-visible:outline-acc"
+                className="grid size-9 cursor-pointer place-items-center rounded-xl text-dim transition-colors hover:bg-surface/60 hover:text-ink focus-visible:outline-2 focus-visible:outline-acc"
               >
                 <PanelIcon className="size-[18px]" />
               </button>
@@ -175,7 +178,7 @@ export default function Sidebar({
             <button
               type="button"
               onClick={onNew}
-              className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-2xl bg-white/70 px-3 text-[15px] font-medium text-ink shadow-[inset_0_1px_0_rgba(255,255,255,.9),0_1px_2px_rgba(14,21,38,.06)] transition-colors hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-acc"
+              className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-2xl bg-surface/70 px-3 text-[15px] font-medium text-ink shadow-[inset_0_1px_0_rgba(255,255,255,.9),0_1px_2px_rgba(14,21,38,.06)] dark:shadow-none transition-colors hover:bg-surface/90 focus-visible:outline-2 focus-visible:outline-acc"
             >
               <span className="grid size-6 place-items-center rounded-full bg-acc text-surface">
                 <PlusIcon className="size-3.5" />
@@ -183,7 +186,7 @@ export default function Sidebar({
               New project
             </button>
 
-            <label className="mt-2 flex min-h-10 items-center gap-2 rounded-xl px-3 text-dim transition-colors focus-within:bg-white/60 hover:bg-white/40">
+            <label className="mt-2 flex min-h-10 items-center gap-2 rounded-xl px-3 text-dim transition-colors focus-within:bg-surface/60 hover:bg-surface/40">
               <SearchIcon className="size-4 shrink-0" />
               <span className="sr-only">Search projects</span>
               <input
@@ -206,15 +209,15 @@ export default function Sidebar({
                       aria-current={active ? 'page' : undefined}
                       className={`w-full cursor-pointer rounded-2xl px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-acc ${
                         active
-                          ? 'bg-white/85 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_1px_3px_rgba(14,21,38,.08)]'
-                          : 'hover:bg-white/45'
+                          ? 'bg-surface/85 shadow-[inset_0_1px_0_rgba(255,255,255,1),0_1px_3px_rgba(14,21,38,.08)] dark:shadow-none'
+                          : 'hover:bg-surface/45'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-[14px] font-medium text-ink">{p.title}</span>
                         <span className="flex shrink-0 -space-x-1" aria-hidden="true">
                           {p.agentColours.slice(0, 4).map((c, i) => (
-                            <i key={i} className="size-2.5 rounded-full ring-2 ring-white/80" style={{ background: c }} />
+                            <i key={i} className="size-2.5 rounded-full ring-2 ring-surface/80" style={{ background: c }} />
                           ))}
                         </span>
                       </div>
@@ -229,13 +232,13 @@ export default function Sidebar({
               {shown.length === 0 && <li className="px-3 py-2 text-[13px] text-dim">No projects match “{query}”.</li>}
             </ul>
 
-            <section aria-label="Project files" className="mt-2 flex max-h-[42%] min-h-0 flex-col border-t border-white/70 pt-2">
+            <section aria-label="Project files" className="mt-2 flex max-h-[42%] min-h-0 flex-col border-t border-line pt-2">
               <div className="flex items-center justify-between px-3 pb-1">
                 <span className="text-[12px] font-medium text-dim">Files</span>
                 <button
                   type="button"
                   onClick={() => picker.current?.click()}
-                  className="flex min-h-8 cursor-pointer items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-acc transition-colors hover:bg-white/60 focus-visible:outline-2 focus-visible:outline-acc"
+                  className="flex min-h-8 cursor-pointer items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-acc transition-colors hover:bg-surface/60 focus-visible:outline-2 focus-visible:outline-acc"
                 >
                   <PlusIcon className="size-3" />
                   Add files
@@ -253,8 +256,8 @@ export default function Sidebar({
               </div>
               <ul className="-mx-1 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-1">
                 {files.map((f) => (
-                  <li key={f.refId} className="group flex items-center gap-2.5 rounded-xl px-3 py-2 transition-colors hover:bg-white/45">
-                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/80 text-dim shadow-[inset_0_1px_0_rgba(255,255,255,1),0_1px_2px_rgba(14,21,38,.06)]">
+                  <li key={f.refId} className="group flex items-center gap-2.5 rounded-xl px-3 py-2 transition-colors hover:bg-surface/45">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface/80 text-dim shadow-[inset_0_1px_0_rgba(255,255,255,1),0_1px_2px_rgba(14,21,38,.06)] dark:shadow-none">
                       <FileIcon mimeType={f.mimeType} className="size-4" />
                     </span>
                     <span className="min-w-0 flex-1">
@@ -269,7 +272,7 @@ export default function Sidebar({
                       type="button"
                       onClick={() => onRemoveFile(f.refId)}
                       aria-label={`Remove ${f.name}`}
-                      className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg text-dim opacity-0 transition hover:bg-white/70 hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-acc group-hover:opacity-100"
+                      className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg text-dim opacity-0 transition hover:bg-surface/70 hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-acc group-hover:opacity-100"
                     >
                       <svg viewBox="0 0 16 16" aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
                         <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
@@ -281,6 +284,24 @@ export default function Sidebar({
               </ul>
             </section>
 
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label={`Settings for ${ACCOUNT.name}`}
+              className="mt-2 flex min-h-12 w-full cursor-pointer items-center gap-2.5 rounded-2xl border-t border-line px-2.5 pt-2 text-left transition-colors hover:bg-surface/45 focus-visible:outline-2 focus-visible:outline-acc"
+            >
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-acc text-[14px] font-semibold text-surface" aria-hidden="true">
+                {ACCOUNT.name.slice(0, 1)}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-medium text-ink">{ACCOUNT.name}</span>
+                <span className="block truncate text-[11px] text-dim">{ACCOUNT.email}</span>
+              </span>
+              <svg viewBox="0 0 16 16" aria-hidden="true" className="size-[18px] shrink-0 text-dim" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="8" cy="8" r="2.1" />
+                <path d="M8 1.75v1.6M8 12.65v1.6M14.25 8h-1.6M3.35 8h-1.6M12.42 3.58l-1.13 1.13M4.71 11.29l-1.13 1.13M12.42 12.42l-1.13-1.13M4.71 4.71 3.58 3.58" />
+              </svg>
+            </button>
           </motion.nav>
         )}
       </AnimatePresence>
