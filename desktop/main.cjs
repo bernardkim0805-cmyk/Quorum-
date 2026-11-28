@@ -56,7 +56,7 @@ async function start() {
     responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': ["default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'"] },
   }))
   window = new BrowserWindow({ width: 1360, height: 900, minWidth: 1000, minHeight: 680, title: 'Quorum', backgroundColor: '#eef1f5', show: false, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true } })
-  const trustedRenderer = (event) => event.sender === window?.webContents && event.senderFrame === window?.webContents.mainFrame
+  const trustedRenderer = (event) => event.sender === window?.webContents && event.senderFrame?.routingId === window?.webContents.mainFrame.routingId && event.senderFrame?.processId === window?.webContents.mainFrame.processId
   ipcMain.handle('quorum:voice-setup', async (event) => {
     if (!trustedRenderer(event)) return
     await shell.openPath(app.isPackaged ? path.join(process.resourcesPath, 'voiceos-integration') : path.join(__dirname, '.stage/voiceos-integration'))
@@ -67,7 +67,7 @@ async function start() {
     if (!trustedRenderer(event) || !reply || typeof reply.id !== 'string') return
     voiceReplies.get(reply.id)?.(reply)
   })
-  window.webContents.on('did-start-loading', () => { voiceReady = false })
+  window.webContents.on('did-start-navigation', (_event, _url, _inPlace, isMainFrame) => { if (isMainFrame) voiceReady = false })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event, url) => { if (new URL(url).origin !== origin) event.preventDefault() })
   window.once('ready-to-show', () => window.show())
