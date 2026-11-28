@@ -14,11 +14,12 @@
     "camera:preview": "node scripts/camera-preview.mjs",
     "camera:assets": "node scripts/camera-assets.mjs",
     "test:camera": "node --test test/camera.test.mjs",
-    "desktop:setup": "npm ci && npm ci --prefix engine && npm ci --prefix src/features/ui/web",
+    "desktop:setup": "npm ci && npm ci --prefix engine && npm ci --prefix src/features/ui/web && npm ci --prefix integrations/voiceos",
     "desktop:build": "node scripts/desktop-build.mjs",
     "desktop:dev": "electron desktop",
     "desktop:package": "npm run desktop:build && electron-builder --config desktop/electron-builder.yml --mac --arm64 --publish never",
-    "desktop:smoke": "node scripts/desktop-smoke.mjs"
+    "desktop:smoke": "node scripts/desktop-smoke.mjs",
+    "test:voiceos": "npm run build --prefix integrations/voiceos && npm test --prefix integrations/voiceos"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

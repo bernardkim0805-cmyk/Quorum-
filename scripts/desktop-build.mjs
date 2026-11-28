@@ -11,6 +11,7 @@ const run = (args, cwd = root, env = {}) => {
   if (result.status !== 0) process.exit(result.status ?? 1)
 }
 run(['run', 'build'], web, { NEXT_PUBLIC_QUORUM_DESKTOP: '1' })
+run(['run', 'build'], path.join(root, 'integrations/voiceos'))
 const target = path.join(root, 'desktop/.stage/server')
 await rm(target, { recursive: true, force: true })
 await mkdir(target, { recursive: true })

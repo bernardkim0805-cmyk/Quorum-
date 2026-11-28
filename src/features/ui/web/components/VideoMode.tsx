@@ -1,13 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type CSSProperties } from 'react'
 
 type Caption = { timestamp: string; displayText: string; uncertainty: string }
 type Message = { id: string; role: 'user' | 'assistant'; text: string; timestamp: string }
 type Recognition = { lang: string; continuous: boolean; interimResults: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onerror: (() => void) | null; onend: (() => void) | null; start: () => void; stop: () => void; abort: () => void }
 
 /** Presentation only. Capture, cadence, consent and inference remain in the camera service. */
-export default function VideoMode({ onClose, onPrepare, canPrepare }: { onClose: () => void; onPrepare: (text: string) => Promise<void>; canPrepare: boolean }) {
+export default function VideoMode({ onClose, onPrepare, canPrepare, dark = false }: { dark?: boolean; onClose: () => void; onPrepare: (text: string) => Promise<void>; canPrepare: boolean }) {
   const voiceAction=useRef<(() => void) | null>(null)
   const frame=useRef<HTMLIFrameElement>(null),close=useRef<HTMLButtonElement>(null),recognition=useRef<Recognition | null>(null),voiceTimer=useRef<ReturnType<typeof setTimeout> | null>(null),log=useRef<HTMLDivElement>(null)
   const [busy,setBusy]=useState(false)
@@ -48,10 +48,10 @@ export default function VideoMode({ onClose, onPrepare, canPrepare }: { onClose:
   }
   useEffect(()=>{voiceAction.current=voice})
   function trapFocus(e:KeyboardEvent<HTMLElement>){if(e.key!=='Tab')return;const c=Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),textarea,iframe,input'));if(e.shiftKey&&document.activeElement===c[0]){e.preventDefault();c.at(-1)?.focus()}else if(!e.shiftKey&&document.activeElement===c.at(-1)){e.preventDefault();c[0]?.focus()}}
-  return <section role="dialog" aria-modal="true" aria-label="Quorum camera mode" onKeyDown={trapFocus} className="fixed inset-2 z-[60] flex flex-col overflow-hidden rounded-[24px] border border-line bg-ground shadow-card sm:inset-5">
+  return <section role="dialog" aria-modal="true" aria-label="Quorum camera mode" onKeyDown={trapFocus} style={dark ? { colorScheme: "dark", "--q-ground":"#0d1017", "--q-surface":"#171b24", "--q-ink":"#e9edf4", "--q-dim":"#a1aaba", "--q-line":"#ffffff17", "--q-acc":"#7aa2ff", "--q-acc-wash":"#1c2742" } as CSSProperties : undefined} className="fixed inset-2 z-[60] flex flex-col overflow-hidden rounded-[24px] border border-line bg-ground shadow-card sm:inset-5">
     <header className="flex items-center justify-between gap-4 border-b border-line bg-surface px-5 py-3"><div><h2 className="font-semibold text-ink">Camera mode <span className="ml-2 rounded-full bg-acc-wash px-2 py-1 text-xs font-normal text-acc">{cameraState}</span></h2><p className="mt-1 text-xs text-dim">Show your work. Ask as you go.</p></div><button ref={close} type="button" onClick={onClose} className="rounded-full border border-line px-4 py-2 text-sm text-ink">Close & end session</button></header>
     <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-      <iframe ref={frame} src="/api/camera/view" title="Live camera and call controls" allow="camera 'self'" className="min-h-[60vh] min-w-0 flex-1 border-0 bg-ground lg:min-h-0" />
+      <iframe ref={frame} src={"/api/camera/view?theme=" + (dark ? "dark" : "light")} title="Live camera and call controls" allow="camera 'self'" className="min-h-[60vh] min-w-0 flex-1 border-0 bg-ground lg:min-h-0" />
       <aside aria-label="Camera conversation and workspace" className="flex min-h-0 w-full flex-col border-t border-line bg-surface lg:w-[360px] lg:shrink-0 lg:border-l lg:border-t-0">
         <div className="flex gap-2 border-b border-line p-3"><button type="button" aria-pressed={tab==='chat'} onClick={()=>setTab('chat')} className={`flex-1 rounded-full px-3 py-2 text-sm ${tab==='chat'?'bg-acc-wash text-acc':'text-dim'}`}>Conversation</button><button type="button" aria-pressed={tab==='workspace'} onClick={()=>setTab('workspace')} className={`flex-1 rounded-full px-3 py-2 text-sm ${tab==='workspace'?'bg-acc-wash text-acc':'text-dim'}`}>Workspace{brief?' · draft':''}</button></div>
         {tab==='chat'?<><div ref={log} aria-live="polite" className="min-h-[180px] flex-1 space-y-4 overflow-auto p-4">{messages.length?messages.map(m=><article key={m.id} className={`rounded-2xl p-3 text-sm ${m.role==='user'?'ml-6 bg-acc-wash text-ink':'mr-3 border border-line bg-ground text-ink'}`}><div className="mb-1 flex justify-between text-[11px] text-dim"><b>{m.role==='user'?'You':'Quorum'}</b><time>{new Date(m.timestamp).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</time></div><p className="whitespace-pre-wrap">{m.text}</p></article>):<div className="pt-8 text-center text-sm text-dim">A second pair of eyes.<p className="mt-2 text-xs">Open the camera and ask about what you are showing.</p></div>}</div>
@@ -61,6 +61,7 @@ export default function VideoMode({ onClose, onPrepare, canPrepare }: { onClose:
     </div>
   </section>
 }
+
 
 
 

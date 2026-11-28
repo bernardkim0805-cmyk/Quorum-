@@ -52,3 +52,11 @@ The desktop backend test exercises authentication, private key exclusion, file p
 The added engine regression measures concurrent adapter calls with a per-run limit of one; it does not redefine the routing algorithm. The packaged smoke script launches the actual `.app` with a temporary profile, waits for its canvas, opens connection controls, rejects renderer errors, verifies API authorization, and closes the app. UI pseudocode: `launch -> wait -> inspect -> screenshot -> close`.
 
 Installer outputs and test screenshots stay ignored under `release/` and `desktop/.stage/`. Public source includes no user keys, local profiles, captured content, Python environments, or learned artifacts.
+
+## Desktop session fix (0.1.1)
+
+`start` now passes the native window’s exact loopback origin into its child service as `QUORUM_DESKTOP_ORIGIN`, alongside the existing private token. Python parallel: `env["QUORUM_DESKTOP_ORIGIN"] = origin`. Racket parallel: `(environment-variables-set! env #"QUORUM_DESKTOP_ORIGIN" (string->bytes/utf-8 origin))`.
+
+`authorizedDesktopRequest` uses that trusted launch value when checking an Origin header because Next can normalize its internal request URL to `localhost`. It still requires the timing-safe cookie match, and rejects other hosts and ports. Python parallel: `expected = os.environ.get("QUORUM_DESKTOP_ORIGIN", request.origin)` followed by `origin == expected`. Racket parallel: `(equal? origin (or configured-origin request-origin))`. No client-supplied header determines the allowed origin.
+
+The authentication regression tests cover normalized URLs and wrong hosts/ports. The packaged smoke test now checks successful authenticated GET and an authenticated unsupported POST (400) as well as unauthenticated rejection (403). UI pseudocode: `open app -> GET succeeds -> POST reaches handler -> foreign session rejected`. The earlier smoke test checked only unauthenticated rejection and could miss this failure.

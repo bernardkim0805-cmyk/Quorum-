@@ -5,7 +5,7 @@ import { createOutputGate, toVoiceOSResult } from './output.mjs'
 const $ = id => document.getElementById(id)
 const asset = path => new URL(path, document.baseURI).href
 const config = await fetch(asset('config')).then(r => r.json())
-if (window.parent && window.parent !== window) { document.body.dataset.embedded = 'true'; $('mic').hidden = false }
+if (window.parent && window.parent !== window) { document.body.dataset.theme = new URL(window.location.href).searchParams.get('theme') === 'dark' ? 'dark' : 'light'; document.body.dataset.embedded = 'true'; $('mic').hidden = false }
 $('allowance').textContent = '5 minutes · 60 calls · $0.50/session · $' + config.limits.totalUsd + ' cumulative camera allowance.'
 $('usageMeter').value = Math.min(1, (config.usage?.totalUsd || 0) / config.limits.totalUsd)
 const camera = createBrowserCamera($('preview')), outputGate = createOutputGate()
@@ -221,4 +221,5 @@ window.addEventListener('message',e=>{
   if (e.data.action === 'ask' && typeof e.data.text === 'string' && e.data.text.length <= 1000) { $('question').value = e.data.text; void $('ask').onclick() }
   if (e.data.action === 'speak') { $('speak').checked = e.data.enabled === true; $('speak').onchange() }
 })
+
 

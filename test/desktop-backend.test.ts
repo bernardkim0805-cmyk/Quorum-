@@ -14,6 +14,18 @@ test('desktop API requires its private cookie and same-origin writes', () => {
   assert.equal(authorizedDesktopRequest(request('quorum-desktop=test-session-token', 'https://other.example')), false)
   assert.equal(authorizedDesktopRequest(request('quorum-desktop=test-session-token')), true)
   assert.doesNotThrow(() => authorizedDesktopRequest(request('quorum-desktop=é'.repeat(20))))
+  const previousOrigin = process.env.QUORUM_DESKTOP_ORIGIN
+  process.env.QUORUM_DESKTOP_ORIGIN = 'http://127.0.0.1:19873'
+  try {
+    const normalized = (origin: string) => new Request('http://localhost:19873/api/desktop', { headers: { cookie: 'quorum-desktop=test-session-token', origin } })
+    assert.equal(authorizedDesktopRequest(normalized('http://127.0.0.1:19873')), true)
+    assert.equal(authorizedDesktopRequest(normalized('http://localhost:19873')), false)
+    assert.equal(authorizedDesktopRequest(normalized('http://127.0.0.1:19874')), false)
+    assert.equal(authorizedDesktopRequest(normalized('https://other.example')), false)
+  } finally {
+    if (previousOrigin === undefined) delete process.env.QUORUM_DESKTOP_ORIGIN
+    else process.env.QUORUM_DESKTOP_ORIGIN = previousOrigin
+  }
   delete process.env.QUORUM_DESKTOP_TOKEN
 })
 
