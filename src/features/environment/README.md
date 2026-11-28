@@ -4,7 +4,7 @@
 
 See [Academic integrity and privacy](../student-guardrails/README.md#academic-integrity-and-privacy) for the host's disclosure and output review requirements.
 
-Pass the planner's `OrchestrationPlan` to `createWorkSession` in `session.ts` with the host's policies, approved context, dispatch callback, and output reviewer. The session calls `prepareWorkItem` in `runtime.ts` to produce separate system and user messages for eligible items. Blocked, locked, and guidance-only items skip the model call. The demo reviewer accepts known fixture output. The production host must supply a real reviewer. See the [student guardrails contract](../student-guardrails/README.md) for the full dispatch rules.
+Use [`createGuardedSessionFactory`](../../integration/work-session.ts) in the host's session slot. It passes the planner's `OrchestrationPlan` to `createWorkSession` with the host's policies, approved context, dispatcher, and output reviewer. The session calls `prepareWorkItem` in `runtime.ts` to create separate system and user messages. Blocked, locked, and guidance-only items skip model calls. The production host must supply a real reviewer. See the [student guardrails contract](../student-guardrails/README.md) for the full dispatch rules.
 
 Credentials come from agent registration on `bernard/claude`. Bind a ready-to-use registered agent connection to the dispatch callback and select it by `agentId`. Registration owns access mode and credential handling.
 
@@ -31,4 +31,4 @@ VoiceOS supplies the same workspace rules to each agent. The host adds the assig
 
 For the demo, use an assignment that permits setup help and coaching. Ask VoiceOS to help build it without doing the learning part. Show the setup slice run, show the solution slice stay locked, then complete the quiz and show the same slice become eligible for delivery.
 
-See the [root merge handoff](../../../README.md#merge-handoff) for the live VoiceOS connection, provider dispatch, and quiz integration points.
+See the [integration host guide](../../integration/README.md) for the session factory and VoiceOS handoff.

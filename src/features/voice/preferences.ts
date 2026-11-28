@@ -126,11 +126,7 @@ export async function planHostRequest(
   algorithm: OrchestrationAlgorithm,
   toolSettings: VoiceOSToolSettings = {},
 ) {
-  const result = request.source === 'voice'
-    ? readVoiceOSPreferences(toolSettings, request.preferences)
-    : request.source === 'text'
-      ? applyVoicePreferences({ text: request.text, isFinal: true, confidence: 1 }, request.preferences)
-      : { status: 'unchanged' as const, preferences: request.preferences }
+  const result = readRequestPreferences(request, toolSettings)
   if (result.status === 'invalid') return result
 
   const { preferences } = result
@@ -143,4 +139,12 @@ export async function planHostRequest(
     preferences,
     plan: plan.tradeoff || !preferences.tradeoff ? plan : { ...plan, tradeoff: preferences.tradeoff },
   } as const
+}
+
+export function readRequestPreferences(request: UserRequest, toolSettings: VoiceOSToolSettings = {}): VoicePreferenceResult {
+  if (request.source === 'voice') return readVoiceOSPreferences(toolSettings, request.preferences)
+  if (request.source === 'text') {
+    return applyVoicePreferences({ text: request.text, isFinal: true, confidence: 1 }, request.preferences)
+  }
+  return { status: 'unchanged', preferences: request.preferences }
 }

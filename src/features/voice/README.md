@@ -19,7 +19,7 @@ Do not add React, DOM, or UI code to this folder.
 
 VoiceOS supplies `quality_percent` or `preference` on the Quorum tool call. For “60% efficient,” send `quality_percent: 40`. An explicit percentage takes priority over the preset. When neither field is supplied, keep the host's defaults.
 
-The confirmed tool handler passes the instruction as `request.text`, sets `request.source` to `voice`, and forwards the fields as `toolSettings` to [`prepareHostWorkSession`](../environment/voice-session.ts). The host supplies its placeholder or production `OrchestrationAlgorithm` and dispatch callback. The returned session runs the planner's exact work division when the host calls `session.run()`.
+The confirmed tool handler passes the instruction as `request.text`, sets `request.source` to `voice`, and forwards the fields as `Submission.toolSettings` to [`createQuorumHost`](../../integration/host.ts). The host calls its configured `OrchestrationAlgorithm` with the validated preferences and runs the returned work division through its session slot.
 
 The percentages are planning weights. The token budget and parallel-agent limit remain independent controls.
 
