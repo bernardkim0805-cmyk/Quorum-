@@ -1,7 +1,7 @@
 import { authorizedDesktopRequest } from '@/lib/desktop-auth'
 
 // Same-origin bridge to the existing loopback camera service. No credentials pass through it.
-export const runtime = 'nodejs'
+
 const allowed = new Set(['view','config','app.mjs','browser.mjs','gestures.mjs','observation.mjs','output.mjs','vendor/vision_bundle.mjs','vendor/gesture_recognizer.task','vendor/wasm/vision_wasm_internal.js','vendor/wasm/vision_wasm_internal.wasm','session','analyze','pause','resume','stop','question','result'])
 const actions = new Set(['session','analyze','pause','resume','stop','question','result'])
 async function handle(request: Request, context: { params: Promise<{ path: string[] }> }) {
@@ -37,4 +37,5 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
 }
 export const GET = handle
 export const POST = handle
+
 
